@@ -19,7 +19,7 @@ select ok(not has_table_privilege('anon','iam.profiles','SELECT'), 'anonymous pr
 select ok(not has_table_privilege('authenticated','iam.user_roles','INSERT'), 'direct role assignment denied');
 select ok(not has_table_privilege('authenticated','iam.profiles','UPDATE'), 'direct profile changes denied');
 select ok(not has_function_privilege('authenticated','iam.touch_updated_at()','EXECUTE'), 'internal trigger function not client executable');
-select ok(exists (select 1 from pg_constraint where conname='user_roles_scope_deferred' and conrelid='iam.user_roles'::regclass),'scope assignment deferred until M005');
+select ok(exists (select 1 from pg_constraint where contype='f' and conrelid='iam.user_roles'::regclass and confrelid='iam.scopes'::regclass),'scope assignment now enforced by M005 foreign key');
 
 select * from finish();
 rollback;
