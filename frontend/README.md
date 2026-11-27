@@ -26,3 +26,6 @@ Private image quarantine upload (3 MiB), metadata/categories, approved picker an
 
 ## F006
 Permission-restricted finance registers, exact decimal-string minor units, offline pending donation and allocations, verified event posting (no provider calls), budgets, expenses, reconciliation drafts, period reports and campaign net progress. Reference setup, receipt generation, evidence ingestion and verified-event attestation remain controlled external workflows. No live payment collection.
+
+## F007
+Scoped operational registers and guarded management forms, beneficiary intake/enrolment and assistance, safeguarding status and withdrawal, HR and volunteer records, independent grant lifecycle and allocations. Confidential document status only; no evidence bytes, case notes or client role assignment. Development synthetic data only.
