@@ -1,6 +1,6 @@
 begin;
 do $t$
-declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); pr uuid; p1 uuid; p2 uuid; ind uuid; period uuid; small_period uuid; b uuid; ass uuid; en uuid; ar uuid; ob uuid; sn uuid; idx int; blocked boolean; dt date:=(now() at time zone 'Africa/Kampala')::date-2; actual numeric; payload jsonb; ca uuid; ia uuid; fp uuid; j uuid;
+declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); pr uuid; p1 uuid; p2 uuid; ind uuid; period uuid; small_period uuid; b uuid; ass uuid; en uuid; ar uuid; ob uuid; sn uuid; idx int; blocked boolean; dt date:=(now() at time zone 'Africa/Kampala')::date-2; actual numeric; payload jsonb; ca uuid; ia uuid; fp uuid; j uuid; overlap_period uuid; overlap_snapshot uuid; mid uuid; mo uuid; asset uuid:=gen_random_uuid(); report_id uuid; exp_account uuid; fund uuid; budget uuid; bl uuid; exp_id uuid; current_period uuid; current_day date:=(now() at time zone 'Africa/Kampala')::date;
 begin
  insert into auth.users(id) values(u),(v);
  insert into iam.profiles(id,display_name,account_kind,status) values(u,'Synthetic staff','staff','active'),(v,'Synthetic reviewer','staff','active');
@@ -34,7 +34,24 @@ begin
  if analytics.actual_value(ind,period,null) is distinct from 11::numeric then raise exception 'Cross project dedup failed'; end if;
  if (select achievement_percent from analytics.target_progress(p1,period)) is distinct from 55::numeric then raise exception 'Target progress incorrect'; end if;
  if analytics.public_count_band(ind,period) is not null then raise exception 'Open period public count'; end if;
- update analytics.reporting_periods set status='closed',closed_by=v where id in (period,small_period);
+ -- A real small cell of one (not merely missing data).
+ insert into beneficiary.beneficiaries(reference,given_name) values('ANA-SMALL','Synthetic small cell') returning id into b;
+ insert into beneficiary.assessments(beneficiary_id,project_id,assessor_id,assessment_date,decision) values(b,p1,u,dt-1,'eligible') returning id into ass;
+ insert into beneficiary.enrolments(beneficiary_id,project_id,assessment_id,enrolled_on,created_by) values(b,p1,ass,dt-1,u) returning id into en;
+ insert into beneficiary.assistance_records(enrolment_id,project_id,service_type,quantity,delivered_on,recorded_by,reference) values(en,p1,'Synthetic',1,dt-1,u,'ANA-SMALL-S') returning id into ar;
+ insert into analytics.indicator_observations(indicator_id,project_id,period_id,value,source_reference,assistance_id,observed_on,created_by) values(ind,p1,small_period,1,'SRC-SMALL',ar,dt-1,u) returning id into mo;
+ update analytics.indicator_observations set status='approved',approved_by=v where id=mo;
+ if analytics.actual_value(ind,small_period,null) is distinct from 1::numeric then raise exception 'Small private count incorrect'; end if;
+ insert into analytics.reporting_periods(name,starts_on,ends_on,created_by) values('Overlap period',dt,dt,u) returning id into overlap_period;
+ insert into analytics.indicator_observations(indicator_id,project_id,period_id,value,source_reference,assistance_id,observed_on,created_by)
+ select indicator_id,project_id,overlap_period,value,source_reference,assistance_id,observed_on,u from analytics.indicator_observations where period_id=period;
+ update analytics.indicator_observations set status='approved',approved_by=v where period_id=overlap_period;
+ insert into analytics.indicators(code,name,unit,aggregation_method,definition,deduplication_method,created_by) values('manual_total','Synthetic','units','sum','Synthetic','unique_source_reference',u) returning id into mid;
+ insert into analytics.indicator_observations(indicator_id,project_id,period_id,value,source_reference,observed_on,created_by) values(mid,p1,period,123,'MANUAL',dt,u) returning id into mo;
+ blocked:=false; begin update analytics.indicator_observations set status='approved',approved_by=v where id=mo; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Unverified manual value approved'; end if;
+ blocked:=false; begin update analytics.reporting_periods set status='closed',closed_by=v where id=period; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Period closed with draft observation'; end if;
+ update analytics.indicator_observations set status='rejected',approved_by=v where id=mo;
+ update analytics.reporting_periods set status='closed',closed_by=v where id in (period,small_period,overlap_period);
  if analytics.public_count_band(ind,small_period) is not null or analytics.public_count_band(ind,period) is distinct from 10::numeric then raise exception 'Suppression or band incorrect'; end if;
  blocked:=false; begin insert into analytics.impact_snapshots(indicator_id,period_id,value,methodology,created_by) values(ind,period,11,'Raw exact count',u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Exact count allowed'; end if;
  insert into analytics.impact_snapshots(indicator_id,period_id,value,methodology,created_by) values(ind,period,10,'Distinct beneficiaries with approved service observations; counts rounded down to tens; fewer than ten suppressed.',u) returning id into sn;
@@ -44,6 +61,13 @@ begin
  if jsonb_array_length(payload)<>1 or (payload->0->>'value_lower_bound')::numeric is distinct from 10::numeric or payload::text like '%Synthetic person%' or payload->0 ? 'source_reference' then raise exception 'Unsafe projection %',payload; end if;
  update analytics.impact_snapshots set status='withdrawn',withdrawn_by=v where id=sn;
  if analytics.resolve_impact()<>'[]'::jsonb then raise exception 'Withdrawn visible'; end if;
+ blocked:=false; begin insert into analytics.impact_snapshots(indicator_id,period_id,value,methodology,created_by) values(ind,small_period,10,'Distinct beneficiaries with approved service observations; counts rounded down to tens; fewer than ten suppressed.',u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Small cell publication allowed'; end if;
+ insert into analytics.impact_snapshots(indicator_id,period_id,value,methodology,created_by) values(ind,overlap_period,10,'Distinct beneficiaries with approved service observations; counts rounded down to tens; fewer than ten suppressed.',u) returning id into overlap_snapshot;
+ blocked:=false; begin update analytics.impact_snapshots set status='published',approved_by=v where id=overlap_snapshot; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Overlapping release after withdrawal allowed'; end if;
+ insert into media.assets(id,classification,kind,mime_type,object_key,original_filename,title,size_bytes,uploaded_by) values(asset,'restricted','document','application/pdf',asset::text||'/original.pdf','test.pdf','Synthetic evidence',100,u);
+ insert into analytics.reports(title,report_type,period_id,asset_id,created_by) values('Synthetic private report','impact',period,asset,u) returning id into report_id;
+ blocked:=false; begin update analytics.reports set status='approved',approved_by=v where id=report_id; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Unscanned report approved'; end if;
+ if analytics.resolve_reports()<>'[]'::jsonb then raise exception 'Private report exposed'; end if;
  blocked:=false; begin update analytics.indicator_observations set value=2 where id=ob; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Approved observation modified'; end if;
  insert into finance.currencies(code,name,minor_unit,created_by) values('UGX','Synthetic',0,u); update finance.currencies set status='active',approved_by=v;
  insert into finance.settings(functional_currency,created_by) values('UGX',u); update finance.settings set status='approved',approved_by=v;
@@ -56,6 +80,18 @@ begin
  if exists(select 1 from analytics.ledger_movements(fp)) then raise exception 'Draft journal included'; end if;
  update finance.journal_entries set status='posted',posted_by=v where id=j;
  if (select sum(debit_minor) from analytics.ledger_movements(fp)) is distinct from 200::numeric or (select sum(net_debit_minor) from analytics.ledger_movements(fp)) is distinct from 0::numeric then raise exception 'Ledger summary incorrect'; end if;
+ insert into finance.accounts(code,name,account_type,postable,created_by) values('T-ANA-EXP','Synthetic expense','expense',true,u) returning id into exp_account;
+ update finance.accounts set status='active',approved_by=v where id=exp_account;
+ insert into finance.funds(code,name,restriction_type,currency,created_by) values('T-ANA-FUND','Synthetic','unrestricted','UGX',u) returning id into fund;
+ update finance.funds set status='active',approved_by=v where id=fund;
+ insert into finance.financial_periods(name,starts_on,ends_on,created_by) values('Synthetic current',current_day,current_day,u) returning id into current_period;
+ update finance.financial_periods set status='open',opened_by=v where id=current_period;
+ insert into finance.budgets(name,period_id,fund_id,currency,created_by) values('Synthetic budget',current_period,fund,'UGX',u) returning id into budget;
+ insert into finance.budget_lines(budget_id,account_id,amount_minor) values(budget,exp_account,100) returning id into bl;
+ update finance.budgets set status='approved',approved_by=v where id=budget;
+ insert into finance.expenses(reference,requested_by,fund_id,budget_line_id,amount_minor,currency,description) values('ANA-E',u,fund,bl,30,'UGX','Synthetic') returning id into exp_id;
+ perform finance.decide_expense(exp_id,v,'approved');
+ if not exists(select 1 from analytics.budget_position(current_period) where budget_id=budget and budget_minor=100 and committed_minor=30 and paid_minor=0 and available_minor=70) then raise exception 'Budget position incorrect'; end if;
  if exists(select 1 from pg_tables t cross join (values('anon'),('authenticated'),('service_role')) q(r) where t.schemaname='analytics' and (not t.rowsecurity or has_table_privilege(q.r,format('%I.%I',t.schemaname,t.tablename),'SELECT,INSERT,UPDATE,DELETE'))) or has_function_privilege('anon','analytics.resolve_impact()','EXECUTE') then raise exception 'Analytics exposed'; end if;
 end $t$;
 rollback;
