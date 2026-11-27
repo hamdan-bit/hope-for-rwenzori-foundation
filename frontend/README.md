@@ -14,3 +14,6 @@ Health: /api/health checks the actual backend HTTP service and reports 503 when 
 
 ## F002 staff access
 Staff routes now require a live backend-verified AAL2 session and effective permission. Sign in at /staff/login; first-time TOTP setup and challenge at /staff/mfa. No browser token storage or service-role key; HTTP-only secure SameSite Strict cookies, max one hour, password reauthentication after expiry. No automatic refresh on render. Server actions use built-in origin checks. Owner-only onboarding described in docs/deployment/frontend-f002-acceptance.md. Prior F001 statements about public admin preview are superseded. Operational editing remains disabled.
+
+## F003 dashboard
+Private AAL2 dashboard endpoint, personal activity chart and feed, own CMS revisions and review queue, recipient-only notifications with mark-read action, reusable bounded-window data table, filters, pagination, form fields and loading/error states. No fabricated KPIs. Finance and other module workflows remain planned; no permission expansion.
