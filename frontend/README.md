@@ -23,3 +23,6 @@ Protected catalogue, structured block editor, drag and keyboard/button reorderin
 
 ## F005
 Private image quarantine upload (3 MiB), metadata/categories, approved picker and consent-aware derivative preview, campaigns/targets and version management, draft slide ordering, responsive image references, independent fingerprint approval and release review. No scanner or evidence ingestion enabled. No live payments or personal data. See F005 acceptance report.
+
+## F006
+Permission-restricted finance registers, exact decimal-string minor units, offline pending donation and allocations, verified event posting (no provider calls), budgets, expenses, reconciliation drafts, period reports and campaign net progress. Reference setup, receipt generation, evidence ingestion and verified-event attestation remain controlled external workflows. No live payment collection.

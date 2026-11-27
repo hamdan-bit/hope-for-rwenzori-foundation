@@ -18,8 +18,13 @@ import type {Kind} from "@/lib/cms-model";
 import {mediaCatalogue,mediaPicker,campaignCatalogue} from "@/lib/media-campaign";
 import {MediaWorkspace} from "@/components/admin/media-workspace";
 import {CampaignWorkspace} from "@/components/admin/campaign-workspace";
-export default async function Module({params}:{params:Promise<{module:string}>}){
+import {financeModules} from "@/lib/finance-model";
+import {financeData} from "@/lib/finance";
+import {FinanceWorkspace} from "@/components/admin/finance-workspace";
+import {uuid} from "@/lib/cms-model";
+export default async function Module({params,searchParams}:{params:Promise<{module:string}>;searchParams:Promise<{period?:string}>}){
  const staff=await requireStaff();const {module}=await params;const w=workspace(module);if(!w||!canAccess(staff,module))notFound();
+ if(Object.hasOwn(financeModules,module)){const q=await searchParams;const period=typeof q.period==="string"&&uuid.test(q.period)?q.period:null;const data=await financeData(staff,module,period);return <FinanceWorkspace module={module} title={w.label} staff={staff} data={data} period={period}/>;}
  if(module==="media"){const [data,choices]=await Promise.all([mediaCatalogue(),mediaPicker()]);return data&&choices?<MediaWorkspace data={data} choices={choices} manage={hasPermission(staff,"media.manage")}/>:<ErrorState/>;}
  if(module==="campaigns"||module==="sliders"){const [data,choices]=await Promise.all([campaignCatalogue(),mediaPicker()]);return data?<CampaignWorkspace data={data} choices={choices??[]} staff={staff} slidesOnly={module==="sliders"}/>:<ErrorState/>;}
  if(module==="notifications"){const d=await getDashboard();return <><h1 className="mb-6 text-3xl font-semibold">Notifications</h1>{d?.notifications?<Card><CardContent className="p-6"><p className="mb-3 text-sm text-muted-foreground">{d.unread_notifications} unread · latest 100 notifications</p><Notifications items={d.notifications}/></CardContent></Card>:<ErrorState/>}</>}
