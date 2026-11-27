@@ -27,9 +27,9 @@ begin
  perform api.admin_operation(cv,'review_draft',jsonb_build_object('id',d,'decision','approved'));
  l:=(api.admin_operation(cv,'publish_content',jsonb_build_object('id',d))->>'id')::uuid;
  if api.content_projection('/m015-author-flow') is not null then raise exception 'Unreviewed content exposed'; end if;
- q:=api.admin_operation(cw,'review_material',jsonb_build_object('id',l,'kind','content'));
+ q:=api.admin_operation(cw,'review_material',jsonb_build_object('id',l,'kind','content','expected_fingerprint',api.fingerprint(api.review_material('content',l))));
  if q->'data'->>'title' is distinct from 'Synthetic published title' then raise exception 'Review material mismatch'; end if;
- review:=(api.admin_operation(cw,'review_release',jsonb_build_object('id',l,'kind','content'))->>'id')::uuid;
+ review:=(api.admin_operation(cw,'review_release',jsonb_build_object('id',l,'kind','content','expected_fingerprint',q->>'expected_fingerprint'))->>'id')::uuid;
  if api.content_projection('/m015-author-flow')->>'title' is distinct from 'Synthetic published title' then raise exception 'Approved public content absent'; end if;
  d2:=(api.admin_operation(cu,'restore_version',jsonb_build_object('id',d))->>'id')::uuid;
  if not exists(select 1 from cms.revisions where id=d2 and status='draft' and version_no=2) or not exists(select 1 from cms.blocks where revision_id=d2 and body='Synthetic public text') then raise exception 'Restore did not clone version'; end if;
