@@ -19,7 +19,7 @@ const globalModules:Record<string,string[]>={
  partners:["publishing.partner","publishing.review","publishing.withdraw"],
  beneficiaries:["consent.withdraw"],
  volunteers:["people.volunteer_approve"],
- donors:["fundraising.donors"],donations:["fundraising.record","finance.transactions","finance.post_verified"],transactions:["finance.transactions","finance.post_verified"],receipts:["finance.transactions"],accounts:["finance.ledger"],"financial-periods":["finance.ledger","finance.post_verified","finance.reporting","finance.budget","finance.budget_approve","finance.reconcile"],ledger:["finance.ledger"],budgets:["finance.budget","finance.budget_approve"],expenses:["finance.expense_approve","finance.expense_request"],grants:["finance.grants"],reconciliation:["finance.reconcile","finance.ledger"],"financial-reports":["finance.reporting"],
+ "donor-links":["fundraising.link_request","fundraising.link_review"],donors:["fundraising.donors"],donations:["fundraising.record","finance.transactions","finance.post_verified"],transactions:["finance.transactions","finance.post_verified"],receipts:["finance.transactions"],accounts:["finance.ledger"],"financial-periods":["finance.ledger","finance.post_verified","finance.reporting","finance.budget","finance.budget_approve","finance.reconcile"],ledger:["finance.ledger"],budgets:["finance.budget","finance.budget_approve"],expenses:["finance.expense_approve","finance.expense_request"],grants:["finance.grants"],reconciliation:["finance.reconcile","finance.ledger"],"financial-reports":["finance.reporting"],
  "impact-reports":["analytics.publish","publishing.review","publishing.withdraw"],
  notifications:["communications.notifications"]
 };

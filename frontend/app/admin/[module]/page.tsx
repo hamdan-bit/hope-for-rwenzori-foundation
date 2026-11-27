@@ -10,7 +10,9 @@ import {getDashboard} from "@/lib/dashboard";
 import {Notifications} from "@/components/admin/notifications";
 import {ContentTable} from "@/components/admin/content-table";
 import {ErrorState,EmptyState} from "@/components/admin/states";
-import {catalogue} from "@/lib/cms";
+import {catalogue,cmsRequest} from "@/lib/cms";
+import {DonorLinks} from "@/components/admin/donor-links";
+import type {LinkReview} from "@/lib/donor-model";
 import {hasPermission} from "@/lib/access";
 import {RevisionTable,ReleaseTable} from "@/components/admin/cms-catalogue";
 import {NewDraft} from "@/components/admin/cms-forms";
@@ -30,6 +32,7 @@ import {FinanceWorkspace} from "@/components/admin/finance-workspace";
 import {uuid} from "@/lib/cms-model";
 export default async function Module({params,searchParams}:{params:Promise<{module:string}>;searchParams:Promise<{period?:string;project?:string}>}){
  const staff=await requireStaff();const {module}=await params;const w=workspace(module);if(!w||!canAccess(staff,module))notFound();
+ if(module==="donor-links"){const rows=await cmsRequest<LinkReview[]>("f010_link_list",{});return rows?<DonorLinks rows={rows} propose={hasPermission(staff,"fundraising.link_request")} review={hasPermission(staff,"fundraising.link_review")}/>:<ErrorState/>;}
  if(Object.hasOwn(analyticsModules,module)){const q=await searchParams;const project=typeof q.project==="string"&&uuid.test(q.project)?q.project:null;const period=typeof q.period==="string"&&uuid.test(q.period)?q.period:null;const data=await analyticsData(staff,module,project,period);return <AnalyticsWorkspace module={module} name={w.label} staff={staff} data={data} project={project} period={period}/>;}
  if(Object.hasOwn(operationModules,module)){const data=await operationData(staff,module);return <OperationsWorkspace module={module} name={w.label} staff={staff} data={data}/>;}
  if(Object.hasOwn(financeModules,module)){const q=await searchParams;const period=typeof q.period==="string"&&uuid.test(q.period)?q.period:null;const data=await financeData(staff,module,period);return <FinanceWorkspace module={module} title={w.label} staff={staff} data={data} period={period}/>;}

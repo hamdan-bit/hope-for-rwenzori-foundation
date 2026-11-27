@@ -35,3 +35,6 @@ Project-scoped M&E targets and service observations, independent decisions and c
 
 ## F009
 Public reviewed CMS pages, programme/project listings by CMS route prefix, responsive manual-first carousel, exact campaign progress, reviewed impact/report/partner sections, keyset next-page links, gated contact and volunteer forms. Newsletter form stays disabled until secure token delivery. Keep noindex, no-store and deployment protection; no production domain or payment changes.
+
+## F010
+Separate donor authentication with MFA, verified new donor profiles, independent historical linkage, own-only records and receipt record download, privacy preferences and notifications. Public signup disabled until Auth email/CAPTCHA and registration flag configured. No payment or recurring-plan mutation; official receipt PDFs and restricted document delivery remain gated.

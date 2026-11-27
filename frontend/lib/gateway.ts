@@ -3,7 +3,7 @@ import {cache} from "react";
 const DEFAULT_BASE="https://svcyongnjgfzvgygsuhv.supabase.co/functions/v1/hfrf-service";
 const configured=process.env.HFRF_API_BASE_URL||DEFAULT_BASE;
 const base=configured.replace(/\/$/,"");
-export type Resource="intake_status"|"programmes"|"projects"|"site_settings"|"page"|"pages"|"article"|"articles"|"story"|"stories"|"navigation"|"campaign"|"campaigns"|"slides"|"impact"|"reports"|"partners";
+export type Resource="donor_registration"|"intake_status"|"programmes"|"projects"|"site_settings"|"page"|"pages"|"article"|"articles"|"story"|"stories"|"navigation"|"campaign"|"campaigns"|"slides"|"impact"|"reports"|"partners";
 export type Result<T>={status:"ok";data:T}|{status:"missing"}|{status:"unavailable"};
 export type Block={kind:string;position:number;heading?:string;body?:string;link_label?:string;link_url?:string;publication_id?:string;alt_text?:string};
 export type Content={kind:string;slug:string;route:string;title:string;summary?:string;seo_title?:string;seo_description?:string;blocks?:Block[]};
