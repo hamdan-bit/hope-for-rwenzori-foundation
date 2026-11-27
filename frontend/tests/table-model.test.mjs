@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {filterPage} from '../lib/table-model.ts';
+const rows=Array.from({length:23},(_,i)=>({title:`Record ${i+1}`,status:i%2?'draft':'approved'}));
+const page=(q='',filter='all',p=1,size=10)=>filterPage(rows,q,filter,p,size,r=>r.title,r=>r.status);
+assert.equal(page().total,23);
+assert.equal(page().rows.length,10);
+assert.equal(page('', 'all',3).rows.length,3);
+assert.equal(page('', 'all',99).current,3);
+assert.equal(page(' RECORD 23 ').rows[0].title,'Record 23');
+assert.equal(page('', 'draft').total,11);
+assert.equal(page('Record 23','draft').total,0);
+assert.deepEqual(page('no matching item').rows,[]);
+assert.equal(page('no matching item','all',5).current,1);
+console.log('9 table-model assertions passed');
