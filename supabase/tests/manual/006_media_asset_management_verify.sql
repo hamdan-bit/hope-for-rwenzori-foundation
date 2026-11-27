@@ -4,10 +4,10 @@ do $test$
 declare u uuid:=gen_random_uuid(); reviewer uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid; org uuid;
   before_logs bigint; n integer:=0; denied boolean;
 begin
- select count(*) into before_logs from audit.activity_logs;
+ select count(*) into before_logs from audit.activity_logs where entity_schema='media';
  if (select count(*) from storage.buckets where id in ('hfrf-media-originals','hfrf-media-restricted','hfrf-media-delivery') and public=false and file_size_limit=52428800 and not ('image/svg+xml'=any(allowed_mime_types)))<>3 then raise exception 'Bucket configuration mismatch'; end if; n:=n+1;
  if (select count(*) from pg_policies where schemaname='storage' and policyname in ('hfrf_media_objects_server_only','hfrf_media_buckets_server_only') and permissive='RESTRICTIVE' and cmd='ALL')<>2 then raise exception 'Missing restrictive Storage policies'; end if; n:=n+1;
- if (select count(*) from pg_tables where schemaname='media' and rowsecurity)<>4 then raise exception 'Media RLS missing'; end if; n:=n+1;
+ if (select count(*) from pg_tables where schemaname='media' and tablename in ('assets','categories','asset_categories','publications') and rowsecurity)<>4 then raise exception 'Media RLS missing'; end if; n:=n+1;
  if exists(select 1 from pg_tables t cross join (values('anon'),('authenticated'),('service_role')) v(r) where t.schemaname='media' and has_table_privilege(v.r,format('%I.%I',t.schemaname,t.tablename),'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) then raise exception 'Direct media privileges present'; end if; n:=n+1;
  if exists(select 1 from (values('anon'),('authenticated'),('service_role')) v(r) where has_schema_privilege(v.r,'media','USAGE')) then raise exception 'Media schema exposed'; end if; n:=n+1;
  insert into auth.users(id) values(u),(reviewer);
@@ -40,10 +40,10 @@ begin
  denied:=false; begin insert into media.publications(id,asset_id,kind,status,mime_type,object_key,size_bytes,sha256,prepared_by,published_by,published_at) values(a,a,'image','published','image/png',a::text||'/delivery.png',100,repeat('a',64),u,reviewer,now()); exception when check_violation then denied:=true; end;
  if not denied then raise exception 'Direct published insert accepted'; end if; n:=n+1;
  insert into partnerships.organisations(name,kind) values('Synthetic partner','test') returning id into org;
- denied:=false; begin update partnerships.organisations set logo_asset_id=a where id=org; exception when foreign_key_violation then denied:=true; end;
+ denied:=false; begin update partnerships.organisations set logo_asset_id=a where id=org; exception when foreign_key_violation or check_violation then denied:=true; end;
  if not denied then raise exception 'Unpublished partner logo accepted'; end if; n:=n+1;
- denied:=false; begin update partnerships.organisations set is_public=true where id=org; exception when check_violation then denied:=true; end;
- if not denied then raise exception 'Premature partner publication accepted'; end if; n:=n+1;
+ update partnerships.organisations set is_public=true where id=org;
+ if api.review_ok('partner',org) or api.public_read('partners')->'data'<>'[]'::jsonb then raise exception 'Unreviewed partner leaked'; end if; n:=n+1;
  if (select count(*) from audit.activity_logs where entity_schema='media')<=before_logs then raise exception 'Media audit missing'; end if; n:=n+1;
  if exists(select 1 from audit.activity_logs where entity_id in (a,b) and (changes ? 'original_filename' or changes ? 'sha256' or changes ? 'object_key')) then raise exception 'Sensitive metadata leaked into audit'; end if; n:=n+1;
  if n<>21 then raise exception 'Unexpected test count %',n; end if;
