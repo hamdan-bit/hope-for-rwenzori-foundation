@@ -1,0 +1,35 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+:root {
+ --background:#faf9f5; --foreground:#14291f; --card:#ffffff; --card-foreground:#14291f;
+ --primary:#176444; --primary-foreground:#ffffff; --secondary:#e9e5d6; --secondary-foreground:#20382b;
+ --muted:#efeee7; --muted-foreground:#53665b; --accent:#e6f0e8; --accent-foreground:#173c2b;
+ --border:#dfe4db; --ring:#2f8862; --gold:#b58b47; --sidebar:#f2f4ee;
+}
+.dark {
+ --background:#111b16; --foreground:#eef3eb; --card:#18251d; --card-foreground:#eef3eb;
+ --primary:#8ad6ab; --primary-foreground:#12291c; --secondary:#363e30; --secondary-foreground:#f3ead7;
+ --muted:#233128; --muted-foreground:#b1c2b6; --accent:#293c30; --accent-foreground:#dff4e5;
+ --border:#32443a; --ring:#90dfb0; --gold:#dfbc78; --sidebar:#15221a;
+}
+@theme inline {
+ --color-background:var(--background); --color-foreground:var(--foreground); --color-card:var(--card); --color-card-foreground:var(--card-foreground);
+ --color-primary:var(--primary); --color-primary-foreground:var(--primary-foreground); --color-secondary:var(--secondary); --color-secondary-foreground:var(--secondary-foreground);
+ --color-muted:var(--muted); --color-muted-foreground:var(--muted-foreground); --color-accent:var(--accent); --color-accent-foreground:var(--accent-foreground);
+ --color-border:var(--border); --color-ring:var(--ring); --color-gold:var(--gold); --color-sidebar:var(--sidebar);
+}
+*{border-color:var(--border)}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:Arial,Helvetica,sans-serif;line-height:1.6}
+h1,h2,h3{line-height:1.15}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+::selection{background:var(--primary);color:var(--primary-foreground)}
+.container-shell{max-width:1240px;margin-inline:auto;padding-inline:clamp(1rem,4vw,3rem)}
+.display{font-family:Georgia,"Times New Roman",serif;letter-spacing:-.045em;font-weight:normal}
+.eyebrow{font-size:.72rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:var(--primary)}
+.hero-panel{background:linear-gradient(135deg,#112f24 0%,#1b5138 65%,#2b654a 100%);color:#f7f6ec}
+.mountain-art{position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(circle at 74% 18%,#e4c17b 0 9%,transparent 9.2%),linear-gradient(150deg,#b9cfad,#51775d 70%);min-height:260px}
+.mountain-art::before,.mountain-art::after{content:"";position:absolute;inset:0;z-index:-1}
+.mountain-art::before{background:#315a42;clip-path:polygon(0 65%,22% 35%,40% 62%,68% 10%,100% 58%,100% 100%,0 100%)}
+.mountain-art::after{background:#142f26;clip-path:polygon(0 89%,27% 58%,48% 76%,80% 40%,100% 70%,100% 100%,0 100%)}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

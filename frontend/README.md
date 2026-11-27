@@ -1,0 +1,13 @@
+# HFRF-MIS frontend — F001
+
+Independent Next.js App Router application. Existing root static website and main remain unchanged. Forest green, cream and muted gold design tokens; accessible responsive navigation, system/light/dark theme, local shadcn/ui Button and Card components. The illustrative mountain mark is temporary, not the approved foundation logo. No legacy photos or unverified impact metrics copied.
+
+## Local
+Node 22+, npm install, npm run typecheck, npm run build, npm run dev. Copy .env.example to .env.local to change the development API. No private keys. The frontend sends uncached server-side read requests to M015's versioned gateway. Approved media IDs use the eligibility-checking proxy. No HTML injection, arbitrary scripts, signed storage URLs or direct table access.
+
+## Routes
+Public: /, /about, /programmes, /campaigns, /campaigns/:slug, /news, /stories, /impact, /reports, /partners, /contact, and approved CMS routes. Menu slug main; fallback navigation is presentation only. Home currently displays the first eligible slider; full carousel interaction and visual builder are subsequent milestones. Empty and unreachable service states are distinguished. Approved content is plain text, media and links only; additional block types require implementation.
+
+Admin: /admin and /admin/:module provide responsive navigation and structural placeholder screens for the six blueprint groups. Publicly reachable preview contains no confidential data and does not claim to authenticate. Staff sign-in, MFA enrollment/challenge, session cookies, permission-aware navigation, authenticated CRUD and private dashboards remain F002+; the server-only administrative gateway adapter is intentionally unused until verified auth is implemented. No public contact, subscription, live donations, donor portal or privileged mutations enabled. No production authorization changes.
+
+Health: /api/health checks the actual backend HTTP service and reports 503 when unavailable. Development preview uses noindex and no production promotion. Full accessibility, browser, responsive and HTTP end-to-end testing remain required. Pin direct dependencies; generate and commit npm lockfile after registry access; do not claim deterministic builds until then.
