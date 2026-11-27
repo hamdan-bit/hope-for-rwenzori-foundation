@@ -5,7 +5,7 @@ const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const adminOrigins = new Set((Deno.env.get("HFRF_ADMIN_ORIGINS") ?? "").split(",").map(s => s.trim()).filter(Boolean));
 const resources = new Set(["site_settings","page","pages","article","articles","story","stories","navigation","campaign","campaigns","slides","impact","reports","partners"]);
-const actions = new Set(["f005_media_picker","f005_media_catalogue","f005_media_metadata","f005_category","f005_campaign_catalogue","f005_new_campaign","f005_new_version","f005_save_version","f005_new_slide","f005_order_slides","f005_approve_version","f005_approve_slide","f005_activate_campaign","f005_release_material","cms_catalogue","cms_inspect_approved","new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","publish_campaign_version","publish_campaign","publish_slide","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense","record_assistance","my_notifications","mark_notification_read"]);
+const actions = new Set(["f005_save_slide","f005_media_picker","f005_media_catalogue","f005_media_metadata","f005_category","f005_campaign_catalogue","f005_new_campaign","f005_new_version","f005_save_version","f005_new_slide","f005_order_slides","f005_approve_version","f005_approve_slide","f005_activate_campaign","f005_release_material","cms_catalogue","cms_inspect_approved","new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense","record_assistance","my_notifications","mark_notification_read"]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const formats = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["video/mp4","mp4"],["application/pdf","pdf"]]);
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -70,9 +70,10 @@ async function boundedBody(req: Request): Promise<any> {
   const all=new Uint8Array(size); let offset=0; for(const part of parts){all.set(part,offset);offset+=part.byteLength;}
   try { return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(all)); } catch { throw new HttpError(400,"Invalid JSON"); }
 }
-async function deliver(id: string,h: Headers): Promise<Response> {
+async function deliver(id: string,h: Headers,claims:Record<string,unknown>|null=null): Promise<Response> {
   if (!uuid.test(id)) throw new HttpError(404,"Not found");
-  const d=await rpc("media",{id});
+  const read=()=>claims?rpc("admin",{action:"f005_preview_media",args:{id}},claims):rpc("media",{id});
+  const d=await read();
   if (!d) throw new HttpError(404,"Not found");
   const ext=formats.get(d.mime_type);
   if (!ext || d.object_key!==id.toLowerCase()+"/delivery."+ext || !Number.isSafeInteger(d.size_bytes) || d.size_bytes<1 || d.size_bytes>52428800 || !/^[0-9a-f]{64}$/.test(d.sha256)) throw new HttpError(404,"Not found");
@@ -86,7 +87,7 @@ async function deliver(id: string,h: Headers): Promise<Response> {
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
   if(digest!==d.sha256)throw new HttpError(404,"Not found");
   // Recheck rights after download. Previously delivered bytes cannot be recalled.
-  const current=await rpc("media",{id});
+  const current=await read();
   if(!current || current.object_key!==d.object_key || current.sha256!==d.sha256 || current.mime_type!==d.mime_type || current.size_bytes!==d.size_bytes)throw new HttpError(404,"Not found");
   h.set("Content-Type",d.mime_type);h.set("Content-Length",String(bytes.length));h.set("Content-Disposition",(ext==="pdf"?"attachment":"inline")+'; filename="publication.'+ext+'"');
   return new Response(bytes,{headers:h,status:200});
@@ -113,7 +114,7 @@ async function upload(req:Request,claims:Record<string,unknown>,h:Headers):Promi
 Deno.serve(async req=>{
   const url=new URL(req.url);
   const path=url.pathname.replace(/^\/functions\/v1\/hfrf-service(?=\/|$)/,"").replace(/^\/hfrf-service(?=\/|$)/,"");
-  const origin=req.headers.get("Origin");const admin=path==="/admin"||path==="/session"||path==="/dashboard"||path==="/upload";const h=headers(origin,admin);
+  const origin=req.headers.get("Origin");const admin=path==="/admin"||path==="/session"||path==="/dashboard"||path==="/upload"||path.startsWith("/preview-media/");const h=headers(origin,admin);
   try {
     if(req.method==="OPTIONS"){
       if(admin&&origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
@@ -127,6 +128,7 @@ Deno.serve(async req=>{
       const session=await rpc("staff_session",{},claims);
       if(path==="/session")return json({version:1,data:session},200,h);
       if(session?.status!=="ready")throw new HttpError(403,"Access denied");
+      if(path.startsWith("/preview-media/"))return await deliver(path.slice(15),h,claims);
       if(path==="/upload")return await upload(req,claims,h);
       if(path==="/dashboard")return json({version:1,data:await rpc("dashboard",{},claims)},200,h);
       const b=await boundedBody(req);
