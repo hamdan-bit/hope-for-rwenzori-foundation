@@ -3,7 +3,7 @@ begin;
 do $test$
 declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); par uuid; leaf uuid; org uuid; g uuid; f uuid; f2 uuid; per uuid; n int:=0; blocked boolean;
 begin
-if not ((select count(*) from pg_tables where schemaname='finance' and rowsecurity)=5) then raise exception 'RLS missing'; end if; n:=n+1;
+if not ((select count(*) from pg_tables where schemaname='finance' and tablename in ('currencies','settings','accounts','funds','financial_periods') and rowsecurity)=5) then raise exception 'RLS missing'; end if; n:=n+1;
 if not (not exists(select 1 from pg_tables t cross join (values('anon'),('authenticated'),('service_role')) q(r) where t.schemaname='finance' and has_table_privilege(q.r,format('%I.%I',t.schemaname,t.tablename),'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))) then raise exception 'Client access'; end if; n:=n+1;
 if not (not exists(select 1 from (values('anon'),('authenticated'),('service_role')) q(r) where has_schema_privilege(q.r,'finance','USAGE') or has_function_privilege(q.r,'finance.functional_currency()','EXECUTE'))) then raise exception 'Schema or function exposed'; end if; n:=n+1;
 if not (finance.functional_currency() is null) then raise exception 'Unapproved base'; end if; n:=n+1;
@@ -35,8 +35,10 @@ update finance.accounts set status='active',approved_by=v where id=leaf;
 if not (not finance.account_postable(par) and finance.account_postable(leaf)) then raise exception 'Posting predicate failed'; end if; n:=n+1;
 blocked:=false; begin update finance.accounts set status='retired',retired_by=v where id=par; exception when check_violation then blocked:=true; end; if not (blocked) then raise exception 'Active parent retired'; end if; n:=n+1;
 insert into partnerships.organisations(name,kind) values('Synthetic partner','test') returning id into org;
-blocked:=false; begin insert into partnerships.grants(organisation_id,reference,title,amount_minor,currency) values(org,'T-BAD','Synthetic bad',100,'ZZZ'); exception when foreign_key_violation then blocked:=true; end; if not (blocked) then raise exception 'Unknown grant currency accepted'; end if; n:=n+1;
-insert into partnerships.grants(organisation_id,reference,title,amount_minor,currency,status) values(org,'T-GRANT','Synthetic grant',100,'USD','awarded') returning id into g;
+blocked:=false; begin insert into partnerships.grants(organisation_id,reference,title,amount_minor,currency,created_by) values(org,'T-BAD','Synthetic bad',100,'ZZZ',u); exception when foreign_key_violation then blocked:=true; end; if not (blocked) then raise exception 'Unknown grant currency accepted'; end if; n:=n+1;
+insert into partnerships.grants(organisation_id,reference,title,amount_minor,currency,created_by) values(org,'T-GRANT','Synthetic grant',100,'USD',u) returning id into g;
+update partnerships.grants set status='submitted',lifecycle_reviewed_by=v where id=g;
+update partnerships.grants set status='awarded',lifecycle_reviewed_by=v where id=g;
 blocked:=false; begin insert into finance.funds(code,name,restriction_type,currency,created_by) values('T-BAD','No terms','restricted','USD',u); exception when check_violation then blocked:=true; end; if not (blocked) then raise exception 'Missing restriction terms'; end if; n:=n+1;
 blocked:=false; begin insert into finance.funds(code,name,restriction_type,currency,grant_id,created_by) values('T-BAD','Wrong restriction','unrestricted','USD',g,u); exception when check_violation then blocked:=true; end; if not (blocked) then raise exception 'Unrestricted grant accepted'; end if; n:=n+1;
 blocked:=false; begin insert into finance.funds(code,name,restriction_type,restriction_terms,currency,grant_id,created_by) values('T-BAD','Mismatch','restricted','Test terms','UGX',g,u); exception when foreign_key_violation then blocked:=true; end; if not (blocked) then raise exception 'Grant currency mismatch accepted'; end if; n:=n+1;
@@ -45,9 +47,9 @@ insert into finance.funds(code,name,restriction_type,currency,created_by) values
 if not (not finance.fund_usable(f) and not finance.fund_usable(f2)) then raise exception 'Draft fund usable'; end if; n:=n+1;
 update finance.funds set status='active',approved_by=v where id in (f,f2);
 if not (finance.fund_usable(f) and finance.fund_usable(f2)) then raise exception 'Active fund unusable'; end if; n:=n+1;
-update partnerships.grants set status='cancelled' where id=g;
+update partnerships.grants set status='cancelled',lifecycle_reviewed_by=v where id=g;
 if not (not finance.fund_usable(f)) then raise exception 'Cancelled grant fund usable'; end if; n:=n+1;
-blocked:=false; begin update partnerships.grants set currency='UGX' where id=g; exception when foreign_key_violation then blocked:=true; end; if not (blocked) then raise exception 'Grant currency rewritten'; end if; n:=n+1;
+blocked:=false; begin update partnerships.grants set currency='UGX' where id=g; exception when foreign_key_violation or check_violation then blocked:=true; end; if not (blocked) then raise exception 'Grant currency rewritten'; end if; n:=n+1;
 blocked:=false; begin update finance.currencies set status='retired',retired_by=v where code='USD'; exception when check_violation then blocked:=true; end; if not (blocked) then raise exception 'In-use currency retired'; end if; n:=n+1;
 insert into finance.financial_periods(name,starts_on,ends_on,created_by) values('Synthetic period',date '2090-01-01',date '2090-12-31',u) returning id into per;
 blocked:=false; begin insert into finance.financial_periods(name,starts_on,ends_on,created_by) values('Overlap',date '2090-12-31',date '2091-12-31',u); exception when exclusion_violation then blocked:=true; end; if not (blocked) then raise exception 'Overlapping period'; end if; n:=n+1;
