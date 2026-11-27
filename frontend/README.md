@@ -29,3 +29,6 @@ Permission-restricted finance registers, exact decimal-string minor units, offli
 
 ## F007
 Scoped operational registers and guarded management forms, beneficiary intake/enrolment and assistance, safeguarding status and withdrawal, HR and volunteer records, independent grant lifecycle and allocations. Confidential document status only; no evidence bytes, case notes or client role assignment. Development synthetic data only.
+
+## F008
+Project-scoped M&E targets and service observations, independent decisions and closure, period/project dashboard with single-indicator charts, privacy-safe impact release review, report metadata, enquiry ownership, subscription aggregates, versioned plain-text templates and queue status/recovery controls. No live outbound dispatch or provider credentials; no private evidence upload or report approval.

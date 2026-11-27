@@ -19,14 +19,18 @@ import {mediaCatalogue,mediaPicker,campaignCatalogue} from "@/lib/media-campaign
 import {MediaWorkspace} from "@/components/admin/media-workspace";
 import {CampaignWorkspace} from "@/components/admin/campaign-workspace";
 import {financeModules} from "@/lib/finance-model";
+import {analyticsModules} from "@/lib/analytics-model";
+import {analyticsData} from "@/lib/analytics";
+import {AnalyticsWorkspace} from "@/components/admin/analytics-workspace";
 import {operationModules} from "@/lib/operations-model";
 import {operationData} from "@/lib/operations";
 import {OperationsWorkspace} from "@/components/admin/operations-workspace";
 import {financeData} from "@/lib/finance";
 import {FinanceWorkspace} from "@/components/admin/finance-workspace";
 import {uuid} from "@/lib/cms-model";
-export default async function Module({params,searchParams}:{params:Promise<{module:string}>;searchParams:Promise<{period?:string}>}){
+export default async function Module({params,searchParams}:{params:Promise<{module:string}>;searchParams:Promise<{period?:string;project?:string}>}){
  const staff=await requireStaff();const {module}=await params;const w=workspace(module);if(!w||!canAccess(staff,module))notFound();
+ if(Object.hasOwn(analyticsModules,module)){const q=await searchParams;const project=typeof q.project==="string"&&uuid.test(q.project)?q.project:null;const period=typeof q.period==="string"&&uuid.test(q.period)?q.period:null;const data=await analyticsData(staff,module,project,period);return <AnalyticsWorkspace module={module} name={w.label} staff={staff} data={data} project={project} period={period}/>;}
  if(Object.hasOwn(operationModules,module)){const data=await operationData(staff,module);return <OperationsWorkspace module={module} name={w.label} staff={staff} data={data}/>;}
  if(Object.hasOwn(financeModules,module)){const q=await searchParams;const period=typeof q.period==="string"&&uuid.test(q.period)?q.period:null;const data=await financeData(staff,module,period);return <FinanceWorkspace module={module} title={w.label} staff={staff} data={data} period={period}/>;}
  if(module==="media"){const [data,choices]=await Promise.all([mediaCatalogue(),mediaPicker()]);return data&&choices?<MediaWorkspace data={data} choices={choices} manage={hasPermission(staff,"media.manage")}/>:<ErrorState/>;}
