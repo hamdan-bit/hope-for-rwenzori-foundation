@@ -1,6 +1,6 @@
 begin;
 do $t$
-declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); key uuid:=gen_random_uuid(); e uuid; e2 uuid; sub uuid; s2 uuid; tok text; unsub text; x jsonb; tm uuid; nt uuid; j uuid; j2 uuid; lease uuid; lease2 uuid; notice uuid; blocked boolean; i int; ts timestamptz:=now();
+declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); key uuid:=gen_random_uuid(); e uuid; e2 uuid; sub uuid; s2 uuid; tok text; unsub text; x jsonb; tm uuid; nt uuid; j uuid; j2 uuid; lease uuid; lease2 uuid; notice uuid; expired uuid; expired_token text; recovery_job uuid; recovery_lease uuid; blocked boolean; i int; ts timestamptz:=now();
 begin
  insert into auth.users(id) values(u),(v);
  insert into iam.profiles(id,display_name,account_kind,status) values(u,'Synthetic staff','staff','active'),(v,'Synthetic reviewer','staff','active');
@@ -21,6 +21,9 @@ begin
  if not communications.confirm_subscription(tok) then raise exception 'Confirmation action failed'; end if;
  if communications.confirm_subscription(tok) then raise exception 'Confirmation replay accepted'; end if;
  if not communications.marketing_allowed(sub,'newsletter') then raise exception 'Confirmed consent unavailable'; end if;
+ x:=communications.request_subscription('expired@example.invalid','newsletter'); expired:=(x->>'subscriber_id')::uuid; expired_token:=x->>'confirmation_token';
+ update communications.subscribers set confirmation_expires_at=now()-interval '1 second' where id=expired;
+ if communications.confirm_subscription(expired_token) then raise exception 'Expired token accepted'; end if;
  insert into communications.email_templates(key,version_no,kind,subject,body,created_by) values('newsletter',1,'newsletter','Synthetic newsletter','Synthetic plain text',u) returning id into nt;
  blocked:=false; begin update communications.email_templates set status='approved',enabled=true,approved_by=u where id=nt; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Template self approval'; end if;
  update communications.email_templates set status='approved',enabled=true,approved_by=v where id=nt;
@@ -59,6 +62,20 @@ begin
   end if;
  end loop;
  if not exists(select 1 from communications.message_jobs where id=j and status='failed' and attempt_count=5 and failure_code='retry_limit') then raise exception 'Retry limit failed'; end if;
+ -- Test expired leases: reclaim before dispatch; quarantine after dispatch.
+ select id into recovery_job from communications.message_jobs where kind='enquiry_ack' and template_id is null order by id limit 1;
+ if not communications.bind_template(recovery_job,tm) then raise exception 'Recovery fixture failed'; end if;
+ select c.lease into recovery_lease from communications.claim_jobs(1) c where c.job_id=recovery_job;
+ update communications.message_jobs set locked_until=now()-interval '1 second' where id=recovery_job;
+ if communications.recover_jobs()<>1 then raise exception 'Expired pre-send lease not recovered'; end if;
+ select c.lease into lease from communications.claim_jobs(1) c where c.job_id=recovery_job;
+ if lease is null or lease=recovery_lease or communications.finish_job(recovery_job,recovery_lease,'temporary') then raise exception 'Stale lease accepted'; end if;
+ x:=communications.begin_dispatch(recovery_job,lease,'synthetic');
+ if x is null then raise exception 'Recovered dispatch failed'; end if;
+ update communications.message_jobs set locked_until=now()-interval '1 second' where id=recovery_job;
+ if communications.recover_jobs()<>1 then raise exception 'Expired dispatch not recovered'; end if;
+ if not exists(select 1 from communications.message_jobs where id=recovery_job and status='uncertain') then raise exception 'Expired dispatch not quarantined'; end if;
+ if exists(select 1 from communications.claim_jobs(10)) then raise exception 'Expired send retried'; end if;
  if exists(select 1 from audit.activity_logs where entity_schema='communications' and (changes::text like '%Synthetic%' or changes::text like '%example.invalid%')) then raise exception 'Private audit leak'; end if;
  if exists(select 1 from pg_tables t cross join (values('anon'),('authenticated'),('service_role')) q(r) where t.schemaname='communications' and (not t.rowsecurity or has_table_privilege(q.r,format('%I.%I',t.schemaname,t.tablename),'SELECT,INSERT,UPDATE,DELETE'))) or has_function_privilege('anon','communications.claim_jobs(integer)','EXECUTE') then raise exception 'Communications exposed'; end if;
 end $t$;
