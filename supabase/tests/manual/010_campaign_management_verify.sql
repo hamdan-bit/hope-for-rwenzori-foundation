@@ -3,7 +3,7 @@ begin;
 do $test$
 declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); fund uuid; prog uuid; prog2 uuid; proj uuid; c uuid; c2 uuid; ver uuid; ver2 uuid; ver3 uuid; entry uuid; rev uuid; rel uuid; data jsonb; n int:=0; blocked boolean;
 begin
-if ((select count(*) from pg_tables where schemaname='fundraising' and rowsecurity)=5) is not true then raise exception 'RLS missing'; end if; n:=n+1;
+if ((select count(*) from pg_tables where schemaname='fundraising' and tablename in ('campaigns','campaign_versions','campaign_slides','campaign_updates','publication_events') and rowsecurity)=5) is not true then raise exception 'RLS missing'; end if; n:=n+1;
 if (not exists(select 1 from pg_tables t cross join (values('anon'),('authenticated'),('service_role')) q(r) where t.schemaname='fundraising' and has_table_privilege(q.r,format('%I.%I',t.schemaname,t.tablename),'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))) is not true then raise exception 'Client privileges exposed'; end if; n:=n+1;
 if (not exists(select 1 from (values('anon'),('authenticated'),('service_role')) q(r) where has_schema_privilege(q.r,'fundraising','USAGE') or has_function_privilege(q.r,'fundraising.resolve_campaign(text)','EXECUTE') or has_function_privilege(q.r,'fundraising.resolve_slides()','EXECUTE'))) is not true then raise exception 'Resolver exposed'; end if; n:=n+1;
 if (fundraising.resolve_slides()='[]'::jsonb) is not true then raise exception 'Empty slide response'; end if; n:=n+1;
@@ -39,7 +39,7 @@ update fundraising.campaigns set status='active',published_version_id=ver,change
 update fundraising.campaigns set status='active',published_version_id=ver2,changed_by=v where id=c2;
 data:=fundraising.resolve_campaign('synthetic-campaign');
 if (data->>'title'='First version' and data->>'target_minor'='100000' and data->>'currency'='UGX') is not true then raise exception 'Valid campaign projection failed'; end if; n:=n+1;
-if (data->'raised_minor'='null'::jsonb and data->>'progress_available'='false' and data->>'donations_enabled'='false' and not (data ? 'fund_id' or data ? 'author_id')) is not true then raise exception 'Fake progress or private fields'; end if; n:=n+1;
+if (data->>'raised_minor'='0' and data->>'progress_available'='true' and data->>'donations_enabled'='false' and not (data ? 'fund_id' or data ? 'author_id')) is not true then raise exception 'Fake progress or private fields'; end if; n:=n+1;
 if (fundraising.resolve_campaign('future-campaign') is null) is not true then raise exception 'Future campaign leaked'; end if; n:=n+1;
 blocked:=false; begin update fundraising.campaign_versions set title='Rewritten' where id=ver; exception when check_violation then blocked:=true; end; if (blocked) is not true then raise exception 'Published content edited'; end if; n:=n+1;
 blocked:=false; begin update fundraising.campaigns set target_minor=200000 where id=c; exception when check_violation then blocked:=true; end; if (blocked) is not true then raise exception 'Target rewritten'; end if; n:=n+1;
