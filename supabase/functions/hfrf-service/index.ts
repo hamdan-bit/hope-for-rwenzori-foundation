@@ -5,7 +5,7 @@ const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const adminOrigins = new Set((Deno.env.get("HFRF_ADMIN_ORIGINS") ?? "").split(",").map(s => s.trim()).filter(Boolean));
 const resources = new Set(["site_settings","page","pages","article","articles","story","stories","navigation","campaign","campaigns","slides","impact","reports","partners"]);
-const actions = new Set(["cms_catalogue","cms_inspect_approved","new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","publish_campaign_version","publish_campaign","publish_slide","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense","record_assistance","my_notifications","mark_notification_read"]);
+const actions = new Set(["f005_media_picker","f005_media_catalogue","f005_media_metadata","f005_category","f005_campaign_catalogue","f005_new_campaign","f005_new_version","f005_save_version","f005_new_slide","f005_order_slides","f005_approve_version","f005_approve_slide","f005_activate_campaign","f005_release_material","cms_catalogue","cms_inspect_approved","new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","publish_campaign_version","publish_campaign","publish_slide","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense","record_assistance","my_notifications","mark_notification_read"]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const formats = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["video/mp4","mp4"],["application/pdf","pdf"]]);
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -91,10 +91,29 @@ async function deliver(id: string,h: Headers): Promise<Response> {
   h.set("Content-Type",d.mime_type);h.set("Content-Length",String(bytes.length));h.set("Content-Disposition",(ext==="pdf"?"attachment":"inline")+'; filename="publication.'+ext+'"');
   return new Response(bytes,{headers:h,status:200});
 }
+async function upload(req:Request,claims:Record<string,unknown>,h:Headers):Promise<Response>{
+ const max=3145728;const mime=req.headers.get("Content-Type")??"";
+ if(!["image/png","image/jpeg","image/webp"].includes(mime)||Number(req.headers.get("Content-Length")??0)>max)throw new HttpError(415,"Only JPEG, PNG or WebP up to 3 MiB");
+ const title=decodeURIComponent(req.headers.get("X-HFRF-Title")??"").trim(),alt=decodeURIComponent(req.headers.get("X-HFRF-Alt")??"").trim();
+ if(!title||title.length>250||alt.length>500)throw new HttpError(400,"Invalid metadata");
+ const reader=req.body?.getReader();if(!reader)throw new HttpError(400,"Missing file");
+ let n=0;const chunks:Uint8Array[]=[];try{while(true){const c=await reader.read();if(c.done)break;n+=c.value.length;if(n>max){await reader.cancel();throw new HttpError(413,"File too large");}chunks.push(c.value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(n);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
+ const ascii=(start:number,end:number)=>String.fromCharCode(...bytes.slice(start,end));
+ const match=mime==="image/png"?n>=24&&[137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b)&&ascii(12,16)==="IHDR":mime==="image/jpeg"?n>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[n-2]===255&&bytes[n-1]===217:n>=16&&ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP";
+ if(!match)throw new HttpError(415,"File signature mismatch");
+ // Registration rechecks live MFA and ownership; pending rows are never deliverable.
+ const d=await rpc("admin",{action:"f005_register_upload",args:{mime_type:mime,size_bytes:n,title,alt_text:alt}},claims);
+ if(!uuid.test(d?.id??"")||d.object_key!==d.id+"/original."+formats.get(mime))throw new HttpError(503,"Registration failed");
+ const key=d.object_key.split("/").map(encodeURIComponent).join("/");
+ const res=await fetch(base+"/storage/v1/object/hfrf-media-originals/"+key,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":mime,"x-upsert":"false"},body:bytes,signal:AbortSignal.timeout(20000)});
+ if(!res.ok)throw new HttpError(503,"Storage upload failed; pending registration retained for reconciliation");
+ return json({version:1,data:{id:d.id,status:"pending_scan"}},201,h);
+}
 Deno.serve(async req=>{
   const url=new URL(req.url);
   const path=url.pathname.replace(/^\/functions\/v1\/hfrf-service(?=\/|$)/,"").replace(/^\/hfrf-service(?=\/|$)/,"");
-  const origin=req.headers.get("Origin");const admin=path==="/admin"||path==="/session"||path==="/dashboard";const h=headers(origin,admin);
+  const origin=req.headers.get("Origin");const admin=path==="/admin"||path==="/session"||path==="/dashboard"||path==="/upload";const h=headers(origin,admin);
   try {
     if(req.method==="OPTIONS"){
       if(admin&&origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
@@ -108,6 +127,7 @@ Deno.serve(async req=>{
       const session=await rpc("staff_session",{},claims);
       if(path==="/session")return json({version:1,data:session},200,h);
       if(session?.status!=="ready")throw new HttpError(403,"Access denied");
+      if(path==="/upload")return await upload(req,claims,h);
       if(path==="/dashboard")return json({version:1,data:await rpc("dashboard",{},claims)},200,h);
       const b=await boundedBody(req);
       if(!b||typeof b!=="object"||Array.isArray(b)||!actions.has(b.action)||!b.args||typeof b.args!=="object"||Array.isArray(b.args))throw new HttpError(400,"Invalid request");
