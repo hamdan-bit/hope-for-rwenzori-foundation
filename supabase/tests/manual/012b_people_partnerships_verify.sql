@@ -27,7 +27,9 @@ begin
  blocked:=false; begin insert into people.attendance(staff_id,volunteer_assignment_id,starts_at,ends_at,created_by) values(st,va,now()-interval '1 minute',now(),u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Double subject attendance'; end if;
  insert into finance.currencies(code,name,minor_unit,created_by) values('UGX','Synthetic',0,u); update finance.currencies set status='active',approved_by=v;
  insert into partnerships.organisations(name,kind) values('Synthetic partner','test') returning id into org;
- insert into partnerships.grants(organisation_id,reference,title,amount_minor,currency,status) values(org,'TEST-G','Synthetic grant',100,'UGX','awarded') returning id into g;
+ insert into partnerships.grants(organisation_id,reference,title,amount_minor,currency,created_by) values(org,'TEST-G','Synthetic grant',100,'UGX',u) returning id into g;
+ update partnerships.grants set status='submitted',lifecycle_reviewed_by=v where id=g;
+ update partnerships.grants set status='awarded',lifecycle_reviewed_by=v where id=g;
  insert into partnerships.grant_allocations(grant_id,project_id,amount_minor,created_by) values(g,proj,70,u);
  blocked:=false; begin update partnerships.grants set amount_minor=60 where id=g; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Grant cut below allocation'; end if;
  blocked:=false; begin insert into partnerships.grant_allocations(grant_id,project_id,amount_minor,created_by) values(g,proj,40,u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Overallocated grant'; end if;
