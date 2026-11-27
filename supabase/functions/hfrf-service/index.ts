@@ -41,7 +41,7 @@ async function rpc(action: string, args: Record<string,unknown>, claims: Record<
   }
   return await res.json();
 }
-async function verifiedClaims(req: Request): Promise<Record<string,unknown>> {
+async function verifiedClaims(req: Request, requireMfa = true): Promise<Record<string,unknown>> {
   configured();
   const auth = req.headers.get("Authorization") ?? "";
   if (!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(auth) || auth.length>8192) throw new HttpError(401,"Authentication required");
@@ -56,8 +56,8 @@ async function verifiedClaims(req: Request): Promise<Record<string,unknown>> {
     c=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part.padEnd(Math.ceil(part.length/4)*4,"=")),x=>x.charCodeAt(0))));
   } catch { throw new HttpError(401,"Authentication required"); }
   if (!uuid.test(user.id ?? "") || c.sub!==user.id || c.role!=="authenticated" || c.is_anonymous===true || user.is_anonymous===true || !uuid.test(c.session_id??"") || typeof c.exp!=="number" || c.exp<=Date.now()/1000) throw new HttpError(401,"Authentication required");
-  if (c.aal!=="aal2") throw new HttpError(403,"Multi-factor authentication required");
-  return {sub:user.id,session_id:c.session_id,role:"authenticated",aal:"aal2",is_anonymous:false};
+  if (!["aal1","aal2"].includes(c.aal) || (requireMfa && c.aal!=="aal2")) throw new HttpError(403,"Multi-factor authentication required");
+  return {sub:user.id,session_id:c.session_id,role:"authenticated",aal:c.aal,is_anonymous:false};
 }
 async function boundedBody(req: Request): Promise<any> {
   const max=128*1024;
@@ -94,7 +94,7 @@ async function deliver(id: string,h: Headers): Promise<Response> {
 Deno.serve(async req=>{
   const url=new URL(req.url);
   const path=url.pathname.replace(/^\/functions\/v1\/hfrf-service(?=\/|$)/,"").replace(/^\/hfrf-service(?=\/|$)/,"");
-  const origin=req.headers.get("Origin");const admin=path==="/admin";const h=headers(origin,admin);
+  const origin=req.headers.get("Origin");const admin=path==="/admin"||path==="/session";const h=headers(origin,admin);
   try {
     if(req.method==="OPTIONS"){
       if(admin&&origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
@@ -104,7 +104,11 @@ Deno.serve(async req=>{
     if(admin){
       if(req.method!=="POST")throw new HttpError(405,"Method not allowed");
       if(origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
-      const claims=await verifiedClaims(req);const b=await boundedBody(req);
+      const claims=await verifiedClaims(req,path!=="/session");
+      const session=await rpc("staff_session",{},claims);
+      if(path==="/session")return json({version:1,data:session},200,h);
+      if(session?.status!=="ready")throw new HttpError(403,"Access denied");
+      const b=await boundedBody(req);
       if(!b||typeof b!=="object"||Array.isArray(b)||!actions.has(b.action)||!b.args||typeof b.args!=="object"||Array.isArray(b.args))throw new HttpError(400,"Invalid request");
       const data=await rpc("admin",{action:b.action,args:b.args},claims);
       return json({version:1,data},200,h);
