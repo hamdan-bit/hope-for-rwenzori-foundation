@@ -17,3 +17,6 @@ Staff routes now require a live backend-verified AAL2 session and effective perm
 
 ## F003 dashboard
 Private AAL2 dashboard endpoint, personal activity chart and feed, own CMS revisions and review queue, recipient-only notifications with mark-read action, reusable bounded-window data table, filters, pagination, form fields and loading/error states. No fabricated KPIs. Finance and other module workflows remain planned; no permission expansion.
+
+## F004 CMS
+Protected catalogue, structured block editor, drag and keyboard/button reordering, layout previews without private media delivery, SEO metadata, version history, separate review/scheduling/release operations. UTC scheduling. Latest 200 authorized revisions/releases, no full DB pagination. Media release approval UI withheld pending F005; no raw HTML. No changes to production.
