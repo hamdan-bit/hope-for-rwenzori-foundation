@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {blank,move,normalizeBlocks,routeFor,fields,kinds} from '../lib/cms-model.ts';
+test('forward and backward block reordering without mutation',()=>{const x=['a','b','c'];assert.deepEqual(move(x,0,2),['b','c','a']);assert.deepEqual(move(x,2,0),['c','a','b']);assert.deepEqual(x,['a','b','c']);});
+test('invalid positions leave order unchanged',()=>{const x=['a','b'];assert.equal(move(x,-1,1),x);assert.equal(move(x,0,3),x);assert.equal(move(x,1,1),x);});
+test('normalized positions follow visual order',()=>{const x=move([{...blank('text'),body:'First'},{...blank('heading'),heading:'Second'}],0,1);assert.deepEqual(normalizeBlocks(x).map(b=>[b.position,b.kind]),[[0,'heading'],[1,'text']]);});
+test('irrelevant fields removed and text trimmed',()=>{const x=normalizeBlocks([{...blank('heading'),heading:'  Title  ',body:'ignored',publication_id:'ignored',alt_text:'ignored'}])[0];assert.equal(x.heading,'Title');assert.equal(x.body,null);assert.equal(x.publication_id,null);assert.equal(x.alt_text,null);});
+test('empty optional strings normalize to null',()=>{assert.equal(normalizeBlocks([{...blank('text'),body:'   '}])[0].body,null);});
+test('media alt text retained only with media reference',()=>{assert.equal(normalizeBlocks([{...blank('hero'),alt_text:'caption'}])[0].alt_text,null);assert.equal(normalizeBlocks([{...blank('image'),publication_id:'id',alt_text:'caption'}])[0].alt_text,'caption');});
+test('menu fields and routes',()=>{assert.equal(fields('nav_link').heading,false);assert.equal(fields('nav_link').link,true);assert.equal(routeFor('menu','main','/'),null);assert.equal(routeFor('page','home','/'),'/');});
+test('article, news and story canonical routes',()=>{assert.equal(routeFor('article','example',''),'/articles/example');assert.equal(routeFor('news','example',''),'/news/example');assert.equal(routeFor('story','example',''),'/stories/example');assert.equal(kinds.length,10);});
