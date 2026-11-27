@@ -1,0 +1,36 @@
+begin;
+do $t$
+declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); dep uuid; dep2 uuid; pos uuid; st uuid; st2 uuid; ap uuid; vol uuid; leave_id uuid; pr uuid; proj uuid; act uuid; va uuid; org uuid; g uuid; blocked boolean; dt date:=(now() at time zone 'Africa/Kampala')::date;
+begin
+ insert into auth.users(id) values(u),(v);
+ insert into iam.profiles(id,display_name,account_kind,status) values(u,'Synthetic staff','staff','active'),(v,'Synthetic reviewer','staff','active');
+ insert into people.departments(code,name) values('test_dep','Test department') returning id into dep;
+ insert into people.departments(code,name,parent_id) values('test_dep2','Test child',dep) returning id into dep2;
+ blocked:=false; begin update people.departments set parent_id=dep2 where id=dep; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Department cycle accepted'; end if;
+ insert into people.positions(department_id,title,code,created_by) values(dep,'Test role','test_position',v) returning id into pos;
+ blocked:=false; begin insert into people.staff(profile_id,employee_number,department_id,position_id,starts_on,created_by) values(u,'TEST-WRONG',dep2,pos,dt,v); exception when foreign_key_violation then blocked:=true; end; if not blocked then raise exception 'Wrong department position accepted'; end if;
+ insert into people.staff(profile_id,employee_number,department_id,position_id,starts_on,created_by) values(u,'TEST-1',dep,pos,dt,v) returning id into st;
+ insert into people.staff(profile_id,employee_number,manager_id,starts_on,created_by) values(v,'TEST-2',st,dt,u) returning id into st2;
+ blocked:=false; begin update people.staff set manager_id=st2 where id=st; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Manager cycle accepted'; end if;
+ insert into people.leave_requests(staff_id,starts_on,ends_on,leave_type,created_by) values(st,dt+1,dt+2,'Test leave',u) returning id into leave_id;
+ blocked:=false; begin update people.leave_requests set status='approved',approved_by=u where id=leave_id; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Self leave approved'; end if;
+ update people.leave_requests set status='approved',approved_by=v where id=leave_id;
+ insert into people.volunteer_applications(name,email,motivation,consented_at,idempotency_key,created_by) values('Synthetic applicant','test@example.invalid','Synthetic motivation',now(),'test-vol',u) returning id into ap;
+ blocked:=false; begin perform people.approve_volunteer(ap,u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Self application approved'; end if;
+ vol:=people.approve_volunteer(ap,v);
+ if vol is null or people.approve_volunteer(ap,v) is distinct from vol or (select count(*) from people.volunteers where application_id=ap)<>1 then raise exception 'Volunteer approval not idempotent'; end if;
+ insert into operations.programmes(code,name,status) values('test_prog','Test programme','active') returning id into pr;
+ insert into operations.projects(programme_id,code,name,objective,status) values(pr,'test_proj','Test project','Test objective','active') returning id into proj;
+ insert into operations.activities(project_id,title,starts_at,ends_at,created_by) values(proj,'Test',now()-interval '2 minutes',now()+interval '1 hour',u) returning id into act;
+ insert into people.volunteer_assignments(volunteer_id,activity_id,role,created_by) values(vol,act,'Test role',u) returning id into va;
+ blocked:=false; begin insert into people.volunteer_assignments(volunteer_id,activity_id,role,created_by) values(vol,act,'Test duplicate',u); exception when unique_violation then blocked:=true; end; if not blocked then raise exception 'Duplicate assignment'; end if;
+ blocked:=false; begin insert into people.attendance(staff_id,volunteer_assignment_id,starts_at,ends_at,created_by) values(st,va,now()-interval '1 minute',now(),u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Double subject attendance'; end if;
+ insert into finance.currencies(code,name,minor_unit,created_by) values('UGX','Synthetic',0,u); update finance.currencies set status='active',approved_by=v;
+ insert into partnerships.organisations(name,kind) values('Synthetic partner','test') returning id into org;
+ insert into partnerships.grants(organisation_id,reference,title,amount_minor,currency,status) values(org,'TEST-G','Synthetic grant',100,'UGX','awarded') returning id into g;
+ insert into partnerships.grant_allocations(grant_id,project_id,amount_minor,created_by) values(g,proj,70,u);
+ blocked:=false; begin update partnerships.grants set amount_minor=60 where id=g; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Grant cut below allocation'; end if;
+ blocked:=false; begin insert into partnerships.grant_allocations(grant_id,project_id,amount_minor,created_by) values(g,proj,40,u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Overallocated grant'; end if;
+ if has_table_privilege('authenticated','people.volunteer_applications','SELECT') or has_function_privilege('anon','people.approve_volunteer(uuid,uuid)','EXECUTE') then raise exception 'Private access exposed'; end if;
+end $t$;
+rollback;
