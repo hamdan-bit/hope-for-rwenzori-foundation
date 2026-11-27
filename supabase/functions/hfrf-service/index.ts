@@ -4,7 +4,7 @@ const base = Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") ?? "";
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const adminOrigins = new Set((Deno.env.get("HFRF_ADMIN_ORIGINS") ?? "").split(",").map(s => s.trim()).filter(Boolean));
-const resources = new Set(["site_settings","page","pages","article","articles","story","stories","navigation","campaign","campaigns","slides","impact","reports","partners"]);
+const resources = new Set(["intake_status","programmes","projects","site_settings","page","pages","article","articles","story","stories","navigation","campaign","campaigns","slides","impact","reports","partners"]);
 const actions = new Set(["f008_read","f008_target","f008_observation","f008_observation_decide","f008_indicator","f008_period","f008_close_period","f008_snapshot","f008_withdraw_snapshot","f008_claim_enquiry","f008_enquiry_status","f008_template","f008_template_approve","f008_template_retire","f008_recover","f008_cancel_job","f008_delay_job","f007_read","f007_programme","f007_project","f007_community","f007_link_community","f007_programme_status","f007_project_status","f007_activity","f007_activity_status","f007_milestone","f007_intake","f007_enrol","f007_close_enrolment","f007_scholarship","f007_scholarship_decide","f007_guardian","f007_revoke_guardian","f007_department","f007_position","f007_staff","f007_volunteer_assign","f007_partner","f007_grant","f007_grant_requirement","f007_grant_allocation","f007_grant_transition","f006_read","f006_create_donor","f006_record_offline","f006_post_payment","f006_post_refund","f006_new_budget","f006_approve_budget","f006_new_expense","f006_new_reconciliation","f006_match_line","f005_save_slide","f005_media_picker","f005_media_catalogue","f005_media_metadata","f005_category","f005_campaign_catalogue","f005_new_campaign","f005_new_version","f005_save_version","f005_new_slide","f005_order_slides","f005_approve_version","f005_approve_slide","f005_activate_campaign","f005_release_material","cms_catalogue","cms_inspect_approved","new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense","record_assistance","my_notifications","mark_notification_read"]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const formats = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["video/mp4","mp4"],["application/pdf","pdf"]]);
@@ -138,7 +138,30 @@ Deno.serve(async req=>{
     }
     // Contact and subscription intake are deliberately not opened until abuse
     // controls and secure confirmation/unsubscribe delivery are configured.
-    if(path==="/contact"||path==="/subscribe"||path==="/confirm"||path==="/unsubscribe")throw new HttpError(503,"Intake not enabled");
+    if(path==="/contact"||path==="/volunteer"){
+      if(req.method!=="POST")throw new HttpError(405,"Method not allowed");
+      // Only a configured trusted server that completed anti-abuse checks can invoke intake.
+      const secret=Deno.env.get("HFRF_INTAKE_PROXY_SECRET")??"",provided=req.headers.get("X-HFRF-Intake-Secret")??"";
+      if(secret.length<32||provided.length!==secret.length)throw new HttpError(503,"Intake unavailable");
+      let diff=0;for(let i=0;i<secret.length;i++)diff|=secret.charCodeAt(i)^provided.charCodeAt(i);
+      if(diff!==0)throw new HttpError(403,"Access denied");
+      const b=await boundedBody(req);
+      if(!b||typeof b!=="object"||!uuid.test(b.request_key??"")||b.consent!==true||typeof b.email!=="string"||b.email.length>320||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)||typeof b.name!=="string"||b.name.length<1||b.name.length>250)throw new HttpError(400,"Invalid request");
+      const args:Record<string,unknown>={request_key:b.request_key,email:b.email,name:b.name,consent:true};
+      if(path==="/contact"){
+        if(!/^[a-f0-9]{64}$/.test(b.client_hash??"")||typeof b.subject!=="string"||b.subject.length<1||b.subject.length>250||typeof b.message!=="string"||b.message.length<1||b.message.length>5000)throw new HttpError(400,"Invalid request");
+        Object.assign(args,{client_hash:b.client_hash,subject:b.subject,message:b.message});
+      }else{
+        const actor=Deno.env.get("HFRF_VOLUNTEER_INTAKE_ACTOR")??"";
+        if(!uuid.test(actor))throw new HttpError(503,"Intake unavailable");
+        if(typeof b.motivation!=="string"||b.motivation.length<1||b.motivation.length>5000||typeof b.phone!=="string"||b.phone.length>80)throw new HttpError(400,"Invalid request");
+        Object.assign(args,{actor_id:actor,motivation:b.motivation,phone:b.phone});
+      }
+      const data=await rpc("intake",{action:path.slice(1),args});
+      if(!uuid.test(data?.id??""))throw new HttpError(503,"Intake unavailable");
+      return json({version:1,data:{accepted:true}},201,h);
+    }
+    if(path==="/subscribe"||path==="/confirm"||path==="/unsubscribe")throw new HttpError(503,"Subscription token delivery not enabled");
     if(req.method!=="GET")throw new HttpError(405,"Method not allowed");
     if(path==="/health") { const check=await rpc("read",{resource:"site_settings"});if(check?.version!==1)throw new HttpError(503,"Service unavailable");return json({version:1,status:"ok"},200,h); }
     if(path.startsWith("/media/"))return await deliver(path.slice(7),h);
