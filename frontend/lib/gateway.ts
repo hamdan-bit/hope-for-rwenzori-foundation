@@ -5,7 +5,7 @@ const base=configured.replace(/\/$/,"");
 export type Resource="site_settings"|"page"|"pages"|"article"|"articles"|"story"|"stories"|"navigation"|"campaign"|"campaigns"|"slides"|"impact"|"reports"|"partners";
 export type Result<T>={status:"ok";data:T}|{status:"missing"}|{status:"unavailable"};
 export type Block={kind:string;position:number;heading?:string;body?:string;link_label?:string;link_url?:string;publication_id?:string;alt_text?:string};
-export type Content={kind:string;slug:string;route:string;title:string;summary?:string;blocks?:Block[]};
+export type Content={kind:string;slug:string;route:string;title:string;summary?:string;seo_title?:string;seo_description?:string;blocks?:Block[]};
 export type Campaign={slug:string;title:string;summary?:string;description?:string[];cover_publication_id?:string;target_minor?:number|string;raised_minor?:number|string;currency?:string;donations_enabled?:boolean};
 export type Slide={headline:string;description?:string;desktop_publication_id:string;mobile_publication_id?:string;cta_label?:string;cta_destination?:string};
 export type Impact={indicator:string;value_lower_bound:number|string;starts_on:string;ends_on:string;methodology:string};
@@ -36,5 +36,5 @@ export function mediaUrl(id?:string):string|undefined {
 // access token. Never substitute a service-role key, never accept caller-supplied claims.
 export async function adminRequest(accessToken:string,action:string,args:Record<string,unknown>):Promise<Result<unknown>>{
  if(!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(accessToken))return {status:"unavailable"};
- try{const response=await fetch(base+"/admin",{method:"POST",cache:"no-store",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({action,args}),signal:AbortSignal.timeout(8000)});if(!response.ok)return {status:"unavailable"};const data=await response.json();return data.version===1?{status:"ok",data:data.data}:{status:"unavailable"};}catch{return {status:"unavailable"};}
+ try{if(new URL(base).origin!==new URL(DEFAULT_BASE).origin)return {status:"unavailable"};const response=await fetch(base+"/admin",{method:"POST",redirect:"error",cache:"no-store",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({action,args}),signal:AbortSignal.timeout(8000)});if(!response.ok)return {status:"unavailable"};const data=await response.json();return data.version===1?{status:"ok",data:data.data}:{status:"unavailable"};}catch{return {status:"unavailable"};}
 }

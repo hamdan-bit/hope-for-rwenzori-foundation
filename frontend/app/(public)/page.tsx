@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type {Metadata} from "next";
 import { ArrowRight,HeartHandshake,BookOpen,ShieldCheck,Mountain } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card,CardContent } from "@/components/ui/card";
@@ -6,6 +7,7 @@ import { Blocks,CampaignCards,ContentCards,Empty,SectionTitle } from "@/componen
 import { publicRead,list,mediaUrl,type Content,type Campaign,type Impact,type Slide } from "@/lib/gateway";
 import { safeHref } from "@/lib/links";
 export const dynamic="force-dynamic";
+export async function generateMetadata():Promise<Metadata>{const r=await publicRead<Content>("page","/");return r.status==="ok"?{title:r.data.seo_title||r.data.title,description:r.data.seo_description||r.data.summary,robots:{index:false,follow:false}}:{robots:{index:false,follow:false}};}
 export default async function Home(){
  const [home,slides,campaigns,news,impact]=await Promise.all([publicRead<Content>("page","/"),publicRead<Slide[]>("slides"),publicRead<Campaign[]>("campaigns",undefined,undefined,3),publicRead<Content[]>("articles",undefined,undefined,3),publicRead<Impact[]>("impact")]);
  const hero=list(slides)[0];const approved=list(impact);const heroMedia=mediaUrl(hero?.desktop_publication_id);const mobileMedia=mediaUrl(hero?.mobile_publication_id);
