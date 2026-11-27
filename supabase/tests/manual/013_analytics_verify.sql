@@ -1,0 +1,61 @@
+begin;
+do $t$
+declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); pr uuid; p1 uuid; p2 uuid; ind uuid; period uuid; small_period uuid; b uuid; ass uuid; en uuid; ar uuid; ob uuid; sn uuid; idx int; blocked boolean; dt date:=(now() at time zone 'Africa/Kampala')::date-2; actual numeric; payload jsonb; ca uuid; ia uuid; fp uuid; j uuid;
+begin
+ insert into auth.users(id) values(u),(v);
+ insert into iam.profiles(id,display_name,account_kind,status) values(u,'Synthetic staff','staff','active'),(v,'Synthetic reviewer','staff','active');
+ insert into operations.programmes(code,name,status) values('test_analytics','Synthetic','active') returning id into pr;
+ insert into operations.projects(programme_id,code,name,objective,status) values(pr,'test_analytics_a','Synthetic','Synthetic','active') returning id into p1;
+ insert into operations.projects(programme_id,code,name,objective,status) values(pr,'test_analytics_b','Synthetic','Synthetic','active') returning id into p2;
+ insert into analytics.indicators(code,name,unit,aggregation_method,definition,deduplication_method,public_eligible,created_by) values('people_served','Synthetic count','people','distinct_beneficiaries','Synthetic method','beneficiary_id',true,u) returning id into ind;
+ insert into analytics.reporting_periods(name,starts_on,ends_on,created_by) values('Synthetic period',dt,dt,u) returning id into period;
+ insert into analytics.reporting_periods(name,starts_on,ends_on,created_by) values('Synthetic small period',dt-1,dt-1,u) returning id into small_period;
+ insert into analytics.indicator_targets(indicator_id,project_id,period_id,baseline,target,created_by) values(ind,p1,period,0,20,u);
+ if analytics.actual_value(ind,period,p1) is not null then raise exception 'Missing data mistaken for zero'; end if;
+ for idx in 1..11 loop
+  insert into beneficiary.beneficiaries(reference,given_name) values('ANA-'||idx,'Synthetic person') returning id into b;
+  insert into beneficiary.assessments(beneficiary_id,project_id,assessor_id,assessment_date,decision) values(b,p1,u,dt,'eligible') returning id into ass;
+  insert into beneficiary.enrolments(beneficiary_id,project_id,assessment_id,enrolled_on,created_by) values(b,p1,ass,dt,u) returning id into en;
+  insert into beneficiary.assistance_records(enrolment_id,project_id,service_type,quantity,delivered_on,recorded_by,reference) values(en,p1,'Synthetic',1,dt,u,'ANA-S-'||idx) returning id into ar;
+  insert into analytics.indicator_observations(indicator_id,project_id,period_id,value,source_reference,assistance_id,observed_on,created_by) values(ind,p1,period,1,'SRC-'||idx,ar,dt,u) returning id into ob;
+  if idx=1 then
+   blocked:=false; begin update analytics.indicator_observations set status='approved',approved_by=u where id=ob; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Self approval'; end if;
+   blocked:=false; begin insert into analytics.indicator_observations(indicator_id,project_id,period_id,value,source_reference,assistance_id,observed_on,created_by) values(ind,p2,period,1,'WRONG',ar,dt,u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Cross project source'; end if;
+   blocked:=false; begin insert into analytics.indicator_observations(indicator_id,project_id,period_id,value,source_reference,assistance_id,observed_on,created_by) values(ind,p1,period,1,'DUP',ar,dt,u); exception when unique_violation then blocked:=true; end; if not blocked then raise exception 'Duplicate source'; end if;
+  end if;
+  update analytics.indicator_observations set status='approved',approved_by=v where id=ob;
+ end loop;
+ -- Same beneficiary receives services in another project: total distinct remains 11.
+ insert into beneficiary.assessments(beneficiary_id,project_id,assessor_id,assessment_date,decision) values(b,p2,u,dt,'eligible') returning id into ass;
+ insert into beneficiary.enrolments(beneficiary_id,project_id,assessment_id,enrolled_on,created_by) values(b,p2,ass,dt,u) returning id into en;
+ insert into beneficiary.assistance_records(enrolment_id,project_id,service_type,quantity,delivered_on,recorded_by,reference) values(en,p2,'Synthetic',1,dt,u,'ANA-S-extra') returning id into ar;
+ insert into analytics.indicator_observations(indicator_id,project_id,period_id,value,source_reference,assistance_id,observed_on,created_by) values(ind,p2,period,1,'SRC-extra',ar,dt,u) returning id into ob;
+ update analytics.indicator_observations set status='approved',approved_by=v where id=ob;
+ if analytics.actual_value(ind,period,null) is distinct from 11::numeric then raise exception 'Cross project dedup failed'; end if;
+ if (select achievement_percent from analytics.target_progress(p1,period)) is distinct from 55::numeric then raise exception 'Target progress incorrect'; end if;
+ if analytics.public_count_band(ind,period) is not null then raise exception 'Open period public count'; end if;
+ update analytics.reporting_periods set status='closed',closed_by=v where id in (period,small_period);
+ if analytics.public_count_band(ind,small_period) is not null or analytics.public_count_band(ind,period) is distinct from 10::numeric then raise exception 'Suppression or band incorrect'; end if;
+ blocked:=false; begin insert into analytics.impact_snapshots(indicator_id,period_id,value,methodology,created_by) values(ind,period,11,'Raw exact count',u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Exact count allowed'; end if;
+ insert into analytics.impact_snapshots(indicator_id,period_id,value,methodology,created_by) values(ind,period,10,'Distinct beneficiaries with approved service observations; counts rounded down to tens; fewer than ten suppressed.',u) returning id into sn;
+ if analytics.resolve_impact()<>'[]'::jsonb then raise exception 'Draft visible'; end if;
+ update analytics.impact_snapshots set status='published',approved_by=v where id=sn;
+ payload:=analytics.resolve_impact();
+ if jsonb_array_length(payload)<>1 or (payload->0->>'value_lower_bound')::numeric is distinct from 10::numeric or payload::text like '%Synthetic person%' or payload->0 ? 'source_reference' then raise exception 'Unsafe projection %',payload; end if;
+ update analytics.impact_snapshots set status='withdrawn',withdrawn_by=v where id=sn;
+ if analytics.resolve_impact()<>'[]'::jsonb then raise exception 'Withdrawn visible'; end if;
+ blocked:=false; begin update analytics.indicator_observations set value=2 where id=ob; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Approved observation modified'; end if;
+ insert into finance.currencies(code,name,minor_unit,created_by) values('UGX','Synthetic',0,u); update finance.currencies set status='active',approved_by=v;
+ insert into finance.settings(functional_currency,created_by) values('UGX',u); update finance.settings set status='approved',approved_by=v;
+ insert into finance.accounts(code,name,account_type,postable,created_by) values('T-ANA-CASH','Synthetic','asset',true,u) returning id into ca;
+ insert into finance.accounts(code,name,account_type,postable,created_by) values('T-ANA-INCOME','Synthetic','income',true,u) returning id into ia;
+ update finance.accounts set status='active',approved_by=v;
+ insert into finance.financial_periods(name,starts_on,ends_on,created_by) values('Synthetic',dt,dt,u) returning id into fp; update finance.financial_periods set status='open',opened_by=v where id=fp;
+ insert into finance.journal_entries(reference,period_id,posting_date,description,source_kind,source_id,source_key,created_by) values('ANA-J',fp,dt,'Synthetic','manual',gen_random_uuid(),'ANA-J',u) returning id into j;
+ insert into finance.journal_lines(entry_id,account_id,currency,debit_minor,credit_minor,functional_minor) values(j,ca,'UGX',200,0,200),(j,ia,'UGX',0,200,200);
+ if exists(select 1 from analytics.ledger_movements(fp)) then raise exception 'Draft journal included'; end if;
+ update finance.journal_entries set status='posted',posted_by=v where id=j;
+ if (select sum(debit_minor) from analytics.ledger_movements(fp)) is distinct from 200::numeric or (select sum(net_debit_minor) from analytics.ledger_movements(fp)) is distinct from 0::numeric then raise exception 'Ledger summary incorrect'; end if;
+ if exists(select 1 from pg_tables t cross join (values('anon'),('authenticated'),('service_role')) q(r) where t.schemaname='analytics' and (not t.rowsecurity or has_table_privilege(q.r,format('%I.%I',t.schemaname,t.tablename),'SELECT,INSERT,UPDATE,DELETE'))) or has_function_privilege('anon','analytics.resolve_impact()','EXECUTE') then raise exception 'Analytics exposed'; end if;
+end $t$;
+rollback;
