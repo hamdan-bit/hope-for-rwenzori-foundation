@@ -94,7 +94,7 @@ async function deliver(id: string,h: Headers): Promise<Response> {
 Deno.serve(async req=>{
   const url=new URL(req.url);
   const path=url.pathname.replace(/^\/functions\/v1\/hfrf-service(?=\/|$)/,"").replace(/^\/hfrf-service(?=\/|$)/,"");
-  const origin=req.headers.get("Origin");const admin=path==="/admin"||path==="/session";const h=headers(origin,admin);
+  const origin=req.headers.get("Origin");const admin=path==="/admin"||path==="/session"||path==="/dashboard";const h=headers(origin,admin);
   try {
     if(req.method==="OPTIONS"){
       if(admin&&origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
@@ -108,6 +108,7 @@ Deno.serve(async req=>{
       const session=await rpc("staff_session",{},claims);
       if(path==="/session")return json({version:1,data:session},200,h);
       if(session?.status!=="ready")throw new HttpError(403,"Access denied");
+      if(path==="/dashboard")return json({version:1,data:await rpc("dashboard",{},claims)},200,h);
       const b=await boundedBody(req);
       if(!b||typeof b!=="object"||Array.isArray(b)||!actions.has(b.action)||!b.args||typeof b.args!=="object"||Array.isArray(b.args))throw new HttpError(400,"Invalid request");
       const data=await rpc("admin",{action:b.action,args:b.args},claims);
