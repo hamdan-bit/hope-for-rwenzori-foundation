@@ -1,0 +1,126 @@
+// HFRF development service gateway. No third-party imports or client secrets.
+// GET is public; POST /admin verifies a real Auth user and the DB rechecks MFA/session/permission.
+const base = Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") ?? "";
+const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const adminOrigins = new Set((Deno.env.get("HFRF_ADMIN_ORIGINS") ?? "").split(",").map(s => s.trim()).filter(Boolean));
+const resources = new Set(["site_settings","page","pages","article","articles","story","stories","navigation","campaign","campaigns","slides","impact","reports","partners"]);
+const actions = new Set(["new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","publish_campaign_version","publish_campaign","publish_slide","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense"]);
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const formats = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["video/mp4","mp4"],["application/pdf","pdf"]]);
+class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
+function headers(origin: string | null, admin = false): Headers {
+  const h = new Headers({"Cache-Control":"no-store, private, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'none'; sandbox"});
+  if (!admin) h.set("Access-Control-Allow-Origin","*");
+  else if (origin && adminOrigins.has(origin)) { h.set("Access-Control-Allow-Origin",origin); h.set("Vary","Origin"); }
+  return h;
+}
+function json(value: unknown, status: number, h: Headers): Response {
+  h.set("Content-Type","application/json; charset=utf-8");
+  return new Response(JSON.stringify(value),{status,headers:h});
+}
+function configured() { if (!base || !service || !anon) throw new HttpError(503,"Service unavailable"); }
+async function rpc(action: string, args: Record<string,unknown>, claims: Record<string,unknown>|null = null): Promise<any> {
+  configured();
+  const body = JSON.stringify({p_action:action,p_args:args,p_claims:claims});
+  const common = {"apikey":service,"Authorization":"Bearer "+service,"Content-Type":"application/json"};
+  let res = await fetch(base+"/rest/v1/rpc/hfrf_service_gateway",{method:"POST",headers:common,body,signal:AbortSignal.timeout(8000)});
+  if (!res.ok) {
+    const err = await res.json().catch(()=>({}));
+    // Hosted projects may expose public or api; local config exposes only api.
+    // Retry only on schema/function-not-found errors, never after a mutation error.
+    if (err.code==="PGRST106" || err.code==="PGRST202") {
+      res = await fetch(base+"/rest/v1/rpc/service_gateway",{method:"POST",headers:{...common,"Content-Profile":"api"},body,signal:AbortSignal.timeout(8000)});
+    } else {
+      throw new HttpError(err.code==="42501"?403:err.code==="22023"||err.code==="22P02"?400:err.code==="23514"||err.code==="23505"||err.code==="23503"||err.code==="23502"?409:503,err.code==="42501"?"Access denied":"Operation unavailable");
+    }
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(()=>({}));
+    throw new HttpError(err.code==="42501"?403:err.code==="22023"||err.code==="22P02"?400:err.code==="23514"||err.code==="23505"||err.code==="23503"||err.code==="23502"?409:503,err.code==="42501"?"Access denied":"Operation unavailable");
+  }
+  return await res.json();
+}
+async function verifiedClaims(req: Request): Promise<Record<string,unknown>> {
+  configured();
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(auth) || auth.length>8192) throw new HttpError(401,"Authentication required");
+  // The Auth server verifies the signature and token. Decode claims only after
+  // successful verification, and bind them to the returned user identity.
+  const res = await fetch(base+"/auth/v1/user",{headers:{apikey:anon,Authorization:auth},signal:AbortSignal.timeout(8000)});
+  if (!res.ok) throw new HttpError(401,"Authentication required");
+  const user = await res.json();
+  let c: any;
+  try {
+    const part=auth.slice(7).split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+    c=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part.padEnd(Math.ceil(part.length/4)*4,"=")),x=>x.charCodeAt(0))));
+  } catch { throw new HttpError(401,"Authentication required"); }
+  if (!uuid.test(user.id ?? "") || c.sub!==user.id || c.role!=="authenticated" || c.is_anonymous===true || user.is_anonymous===true || !uuid.test(c.session_id??"") || typeof c.exp!=="number" || c.exp<=Date.now()/1000) throw new HttpError(401,"Authentication required");
+  if (c.aal!=="aal2") throw new HttpError(403,"Multi-factor authentication required");
+  return {sub:user.id,session_id:c.session_id,role:"authenticated",aal:"aal2",is_anonymous:false};
+}
+async function boundedBody(req: Request): Promise<any> {
+  const max=128*1024;
+  if (!req.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) throw new HttpError(415,"JSON required");
+  if (Number(req.headers.get("Content-Length")??0)>max) throw new HttpError(413,"Request too large");
+  const reader=req.body?.getReader();
+  if (!reader) throw new HttpError(400,"Invalid request");
+  const parts: Uint8Array[]=[]; let size=0;
+  try { while (true) { const chunk=await reader.read(); if(chunk.done) break; size+=chunk.value.byteLength; if(size>max){await reader.cancel();throw new HttpError(413,"Request too large");} parts.push(chunk.value); } } finally { reader.releaseLock(); }
+  const all=new Uint8Array(size); let offset=0; for(const part of parts){all.set(part,offset);offset+=part.byteLength;}
+  try { return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(all)); } catch { throw new HttpError(400,"Invalid JSON"); }
+}
+async function deliver(id: string,h: Headers): Promise<Response> {
+  if (!uuid.test(id)) throw new HttpError(404,"Not found");
+  const d=await rpc("media",{id});
+  if (!d) throw new HttpError(404,"Not found");
+  const ext=formats.get(d.mime_type);
+  if (!ext || d.object_key!==id.toLowerCase()+"/delivery."+ext || !Number.isSafeInteger(d.size_bytes) || d.size_bytes<1 || d.size_bytes>52428800 || !/^[0-9a-f]{64}$/.test(d.sha256)) throw new HttpError(404,"Not found");
+  const key=d.object_key.split("/").map(encodeURIComponent).join("/");
+  const res=await fetch(base+"/storage/v1/object/authenticated/hfrf-media-delivery/"+key,{headers:{apikey:service,Authorization:"Bearer "+service},signal:AbortSignal.timeout(20000)});
+  if(!res.ok || !res.body) throw new HttpError(404,"Not found");
+  // Read at most the approved byte count; verify integrity before serving.
+  const bytes=new Uint8Array(d.size_bytes);let offset=0;const reader=res.body.getReader();
+  try { while(true){const c=await reader.read();if(c.done)break;if(offset+c.value.byteLength>bytes.length){await reader.cancel();throw new HttpError(404,"Not found");}bytes.set(c.value,offset);offset+=c.value.byteLength;} } finally {reader.releaseLock();}
+  if(offset!==bytes.length)throw new HttpError(404,"Not found");
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+  if(digest!==d.sha256)throw new HttpError(404,"Not found");
+  // Recheck rights after download. Previously delivered bytes cannot be recalled.
+  const current=await rpc("media",{id});
+  if(!current || current.object_key!==d.object_key || current.sha256!==d.sha256 || current.mime_type!==d.mime_type || current.size_bytes!==d.size_bytes)throw new HttpError(404,"Not found");
+  h.set("Content-Type",d.mime_type);h.set("Content-Length",String(bytes.length));h.set("Content-Disposition",(ext==="pdf"?"attachment":"inline")+'; filename="publication.'+ext+'"');
+  return new Response(bytes,{headers:h,status:200});
+}
+Deno.serve(async req=>{
+  const url=new URL(req.url);
+  const path=url.pathname.replace(/^\/functions\/v1\/hfrf-service(?=\/|$)/,"").replace(/^\/hfrf-service(?=\/|$)/,"");
+  const origin=req.headers.get("Origin");const admin=path==="/admin";const h=headers(origin,admin);
+  try {
+    if(req.method==="OPTIONS"){
+      if(admin&&origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
+      h.set("Access-Control-Allow-Methods",admin?"POST, OPTIONS":"GET, OPTIONS");h.set("Access-Control-Allow-Headers",admin?"authorization, apikey, content-type":"apikey, authorization, content-type");
+      return new Response(null,{status:204,headers:h});
+    }
+    if(admin){
+      if(req.method!=="POST")throw new HttpError(405,"Method not allowed");
+      if(origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
+      const claims=await verifiedClaims(req);const b=await boundedBody(req);
+      if(!b||typeof b!=="object"||Array.isArray(b)||!actions.has(b.action)||!b.args||typeof b.args!=="object"||Array.isArray(b.args))throw new HttpError(400,"Invalid request");
+      const data=await rpc("admin",{action:b.action,args:b.args},claims);
+      return json({version:1,data},200,h);
+    }
+    // Contact and subscription intake are deliberately not opened until abuse
+    // controls and secure confirmation/unsubscribe delivery are configured.
+    if(path==="/contact"||path==="/subscribe"||path==="/confirm"||path==="/unsubscribe")throw new HttpError(503,"Intake not enabled");
+    if(req.method!=="GET")throw new HttpError(405,"Method not allowed");
+    if(path==="/health") { const check=await rpc("read",{resource:"site_settings"});if(check?.version!==1)throw new HttpError(503,"Service unavailable");return json({version:1,status:"ok"},200,h); }
+    if(path.startsWith("/media/"))return await deliver(path.slice(7),h);
+    if(path!=="/public")throw new HttpError(404,"Not found");
+    const resource=url.searchParams.get("resource")??"";if(!resources.has(resource))throw new HttpError(400,"Unknown resource");
+    const key=url.searchParams.get("key");const after=url.searchParams.get("after");const limit=Number(url.searchParams.get("limit")??"20");
+    if((key?.length??0)>240||(after?.length??0)>240||!Number.isInteger(limit)||limit<1||limit>50)throw new HttpError(400,"Invalid query");
+    const data=await rpc("read",{resource,key,after,limit});
+    if(data?.version!==1)throw new HttpError(503,"Service unavailable");
+    return json(data,data.data===null?404:200,h);
+  }catch(err){return json({error:err instanceof HttpError?err.message:"Service unavailable"},err instanceof HttpError?err.status:503,h);}
+});
