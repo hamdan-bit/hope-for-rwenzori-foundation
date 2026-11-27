@@ -1,0 +1,12 @@
+import "server-only";
+import {cmsRequest} from "@/lib/cms";
+export type MediaChoice={id:string;kind:string;title:string;alt_text:string|null;previewable:boolean};
+export type Asset={id:string;title:string;alt_text:string|null;kind:string;mime_type:string;size_bytes:number;scan_status:string;review_status:string;updated_at:string;own:boolean;rights_current:boolean;object_present:boolean;categories:string[]};
+export type MediaCatalogue={assets:Asset[];categories:{id:string;slug:string;label:string}[]};
+export type Campaign={id:string;slug:string;currency:string;target_minor:string|null;status:string;fund_id:string;starts_at:string|null;ends_at:string|null;published_version_id:string|null;own:boolean};
+export type Version={id:string;campaign_id:string;version_no:number;title:string;summary:string;description:string[];cover_publication_id:string|null;state:string;own:boolean;fingerprint:string;reviewed:boolean;review_id:string|null};
+export type Slide={id:string;campaign_id:string|null;headline:string;description:string|null;desktop_publication_id:string;mobile_publication_id:string|null;cta_label:string|null;cta_destination:string|null;sort_order:number;priority:number;starts_at:string|null;ends_at:string|null;state:string;own:boolean;fingerprint:string;reviewed:boolean;review_id:string|null};
+export type CampaignCatalogue={campaigns:Campaign[];versions:Version[];slides:Slide[];funds:{id:string;name:string;currency:string}[]};
+export const mediaPicker=()=>cmsRequest<MediaChoice[]>("f005_media_picker",{});
+export const mediaCatalogue=()=>cmsRequest<MediaCatalogue>("f005_media_catalogue",{});
+export const campaignCatalogue=()=>cmsRequest<CampaignCatalogue>("f005_campaign_catalogue",{});

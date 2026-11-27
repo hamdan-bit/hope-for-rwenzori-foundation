@@ -15,8 +15,13 @@ import {hasPermission} from "@/lib/access";
 import {RevisionTable,ReleaseTable} from "@/components/admin/cms-catalogue";
 import {NewDraft} from "@/components/admin/cms-forms";
 import type {Kind} from "@/lib/cms-model";
+import {mediaCatalogue,mediaPicker,campaignCatalogue} from "@/lib/media-campaign";
+import {MediaWorkspace} from "@/components/admin/media-workspace";
+import {CampaignWorkspace} from "@/components/admin/campaign-workspace";
 export default async function Module({params}:{params:Promise<{module:string}>}){
  const staff=await requireStaff();const {module}=await params;const w=workspace(module);if(!w||!canAccess(staff,module))notFound();
+ if(module==="media"){const [data,choices]=await Promise.all([mediaCatalogue(),mediaPicker()]);return data&&choices?<MediaWorkspace data={data} choices={choices} manage={hasPermission(staff,"media.manage")}/>:<ErrorState/>;}
+ if(module==="campaigns"||module==="sliders"){const [data,choices]=await Promise.all([campaignCatalogue(),mediaPicker()]);return data?<CampaignWorkspace data={data} choices={choices??[]} staff={staff} slidesOnly={module==="sliders"}/>:<ErrorState/>;}
  if(module==="notifications"){const d=await getDashboard();return <><h1 className="mb-6 text-3xl font-semibold">Notifications</h1>{d?.notifications?<Card><CardContent className="p-6"><p className="mb-3 text-sm text-muted-foreground">{d.unread_notifications} unread · latest 100 notifications</p><Notifications items={d.notifications}/></CardContent></Card>:<ErrorState/>}</>}
  const kinds:Record<string,Kind[]>={pages:["page"],homepage:["page"],articles:["article","news"],stories:["story"],navigation:["menu"],seo:["page","article","news","story"]};
  if(kinds[module]){const c=await catalogue();if(!c)return <ErrorState/>;const rows=c.revisions.filter(r=>kinds[module].includes(r.kind)&&(module!=="homepage"||r.route==="/"));const releases=c.releases.filter(r=>kinds[module].includes(r.kind)&&(module!=="homepage"||r.route==="/"));return <div className="space-y-5"><h1 className="text-3xl font-semibold">{w.label}</h1><p className="text-sm text-muted-foreground">Latest 200 authorized revisions and releases across all content types. Drafts never replace reviewed public content automatically.</p>{hasPermission(staff,"cms.edit")&&<Card><CardHeader><CardTitle>Create content</CardTitle></CardHeader><CardContent><NewDraft kind={kinds[module][0]} home={module==="homepage"}/></CardContent></Card>}<Card><CardHeader><CardTitle>Revisions</CardTitle></CardHeader><CardContent><RevisionTable rows={rows} staff={staff}/></CardContent></Card><Card><CardHeader><CardTitle>Release history</CardTitle></CardHeader><CardContent><ReleaseTable rows={releases} staff={staff}/></CardContent></Card></div>;}

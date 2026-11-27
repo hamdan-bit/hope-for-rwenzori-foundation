@@ -20,3 +20,6 @@ Private AAL2 dashboard endpoint, personal activity chart and feed, own CMS revis
 
 ## F004 CMS
 Protected catalogue, structured block editor, drag and keyboard/button reordering, layout previews without private media delivery, SEO metadata, version history, separate review/scheduling/release operations. UTC scheduling. Latest 200 authorized revisions/releases, no full DB pagination. Media release approval UI withheld pending F005; no raw HTML. No changes to production.
+
+## F005
+Private image quarantine upload (3 MiB), metadata/categories, approved picker and consent-aware derivative preview, campaigns/targets and version management, draft slide ordering, responsive image references, independent fingerprint approval and release review. No scanner or evidence ingestion enabled. No live payments or personal data. See F005 acceptance report.

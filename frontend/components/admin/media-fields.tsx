@@ -1,0 +1,6 @@
+"use client";
+import {useState} from "react";
+import {Select} from "@/components/ui/form-fields";
+import type {MediaChoice} from "@/lib/media-campaign";
+export function ApprovedImage({id,alt=""}:{id:string;alt?:string}){const [failed,setFailed]=useState(false);return failed?<p role="status" className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">Image unavailable or no longer eligible. Do not approve without inspection.</p>:<img src={"/api/staff-media/"+encodeURIComponent(id)} alt={alt} className="max-h-48 w-full rounded-lg border object-contain" onError={()=>setFailed(true)}/>;}
+export function Picker({name,value,onChange,choices,kind,required=false}:{name?:string;value?:string;onChange?:(v:string)=>void;choices:MediaChoice[];kind?:string;required?:boolean}){const items=choices.filter(x=>!kind||x.kind===kind);return <Select name={name} aria-label="Approved media" required={required} {...(onChange?{value:value||"",onChange:e=>onChange(e.target.value)}:{defaultValue:value||""})}><option value="">{required?"Choose approved media":"None"}</option>{value&&!items.some(x=>x.id===value)&&<option value={value} disabled>Existing reference (no longer selectable)</option>}{items.map(x=><option key={x.id} value={x.id}>{x.title} · {x.kind}</option>)}</Select>;}
