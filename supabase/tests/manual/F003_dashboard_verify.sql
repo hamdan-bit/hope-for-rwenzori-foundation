@@ -1,0 +1,30 @@
+begin;
+do $t$
+declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); e uuid; e2 uuid; d uuid; d2 uuid; a jsonb; c jsonb; blocked boolean;
+begin
+ insert into auth.users(id,email,email_confirmed_at) values(u,'f003-a@example.invalid',now()),(v,'f003-b@example.invalid',now());
+ perform iam.onboard_staff(u,'Synthetic author','staff_cms_author',null); perform iam.onboard_staff(v,'Synthetic other','staff_cms_author',null);
+ insert into auth.sessions(id,user_id,aal,not_after) values(s,u,'aal2',now()+interval '1 hour');
+ c:=jsonb_build_object('sub',u,'session_id',s,'role','authenticated','aal','aal2','is_anonymous',false);
+ insert into cms.entries(kind,slug,route,created_by) values('page','f003-own','/f003-own',u) returning id into e;
+ insert into cms.entries(kind,slug,route,created_by) values('page','f003-other','/f003-other',v) returning id into e2;
+ insert into cms.revisions(entry_id,version_no,title,author_id) values(e,1,'Own synthetic title',u) returning id into d;
+ insert into cms.revisions(entry_id,version_no,title,author_id) values(e2,1,'Other private title',v) returning id into d2;
+ insert into cms.blocks(revision_id,position,kind,body) values(d2,0,'text','Synthetic review body');
+ insert into communications.notifications(recipient_id,kind,title,dedupe_key) values(u,'general','Own synthetic notification','f003-u'),(v,'general','Other private notification','f003-v');
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(u,'insert','cms','entries',e,gen_random_uuid(),'{"sensitive":"secret fixture"}'),(v,'insert','cms','entries',e2,gen_random_uuid(),'{"sensitive":"other fixture"}');
+ a:=api.dashboard(c);
+ if a->'content_counts'->>'own_drafts' is distinct from '1' or jsonb_array_length(a->'content_rows')<>1 or a::text like '%Other private%' or a::text like '%secret fixture%' or a ? 'notifications' or jsonb_array_length(a->'activity_days')<>7 then raise exception 'Author dashboard leaked or wrong count'; end if;
+ insert into iam.user_roles(user_id,role_id) select u,id from iam.roles where code='staff_notifications';
+ a:=api.dashboard(c);
+ if a->>'unread_notifications' is distinct from '1' or jsonb_array_length(a->'notifications')<>1 or a::text like '%Other private notification%' then raise exception 'Notification isolation failed'; end if;
+ insert into iam.user_roles(user_id,role_id) select u,id from iam.roles where code='staff_cms_reviewer';
+ update cms.revisions set status='in_review' where id=d2;
+ a:=api.dashboard(c);
+ if a->'content_counts'->>'review_queue' is distinct from '1' or jsonb_array_length(a->'content_rows')<>2 then raise exception 'Review queue incorrect'; end if;
+ blocked:=false; begin perform api.dashboard(c||'{"aal":"aal1"}'); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'AAL1 dashboard accepted'; end if;
+ update iam.user_roles set revoked_at=now() where user_id=u;
+ blocked:=false; begin perform api.dashboard(c); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'Revoked dashboard accepted'; end if;
+ if has_function_privilege('authenticated','api.dashboard(jsonb)','EXECUTE') or has_function_privilege('service_role','api.dashboard(jsonb)','EXECUTE') then raise exception 'Dashboard directly exposed'; end if;
+end $t$;
+rollback;
