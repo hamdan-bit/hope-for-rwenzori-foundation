@@ -29,3 +29,6 @@ enable_signup = false
 [storage]
 enabled = true
 file_size_limit = "25MiB"
+
+[functions.hfrf-service]
+verify_jwt = false # Public GET; POST /admin verifies Auth token and DB MFA.
