@@ -33,3 +33,5 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 .mountain-art::before{background:#315a42;clip-path:polygon(0 65%,22% 35%,40% 62%,68% 10%,100% 58%,100% 100%,0 100%)}
 .mountain-art::after{background:#142f26;clip-path:polygon(0 89%,27% 58%,48% 76%,80% 40%,100% 70%,100% 100%,0 100%)}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.public-control{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #ffffff66;border-radius:8px;color:white;font-size:.85rem}.public-control:disabled{opacity:.5;cursor:not-allowed}input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ring);outline-offset:2px}

@@ -32,3 +32,6 @@ Scoped operational registers and guarded management forms, beneficiary intake/en
 
 ## F008
 Project-scoped M&E targets and service observations, independent decisions and closure, period/project dashboard with single-indicator charts, privacy-safe impact release review, report metadata, enquiry ownership, subscription aggregates, versioned plain-text templates and queue status/recovery controls. No live outbound dispatch or provider credentials; no private evidence upload or report approval.
+
+## F009
+Public reviewed CMS pages, programme/project listings by CMS route prefix, responsive manual-first carousel, exact campaign progress, reviewed impact/report/partner sections, keyset next-page links, gated contact and volunteer forms. Newsletter form stays disabled until secure token delivery. Keep noindex, no-store and deployment protection; no production domain or payment changes.
