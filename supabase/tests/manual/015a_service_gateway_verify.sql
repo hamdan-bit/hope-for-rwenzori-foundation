@@ -12,12 +12,12 @@ begin
  insert into cms.releases(entry_id,revision_id,effective_at,published_by) values(e,rv,now(),v) returning id into l;
  if api.public_read('page','/synthetic-m015')->'data'<>'null'::jsonb then raise exception 'Unreviewed release leaked'; end if;
  claims:=jsonb_build_object('sub',w,'session_id',ses,'role','authenticated','aal','aal2','is_anonymous',false);
- blocked:=false; begin perform api.admin_operation(claims,'review_release',jsonb_build_object('id',l,'kind','content')); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'Unassigned permission accepted'; end if;
+ blocked:=false; begin perform api.admin_operation(claims,'review_release',jsonb_build_object('id',l,'kind','content','expected_fingerprint',api.fingerprint(api.review_material('content',l)))); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'Unassigned permission accepted'; end if;
  insert into iam.roles(code,name) values('test_m015','Synthetic review role') returning id into role_id;
  insert into iam.role_permissions(role_id,permission_id) select role_id,id from iam.permissions where code in ('publishing.review','publishing.withdraw');
  insert into iam.user_roles(user_id,role_id) values(w,role_id);
- blocked:=false; begin perform api.admin_operation(claims||'{"aal":"aal1"}'::jsonb,'review_release',jsonb_build_object('id',l,'kind','content')); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'AAL1 allowed'; end if;
- review:=(api.admin_operation(claims,'review_release',jsonb_build_object('id',l,'kind','content'))->>'id')::uuid;
+ blocked:=false; begin perform api.admin_operation(claims||'{"aal":"aal1"}'::jsonb,'review_release',jsonb_build_object('id',l,'kind','content','expected_fingerprint',api.fingerprint(api.review_material('content',l)))); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'AAL1 allowed'; end if;
+ review:=(api.admin_operation(claims,'review_release',jsonb_build_object('id',l,'kind','content','expected_fingerprint',api.fingerprint(api.review_material('content',l))))->>'id')::uuid;
  value:=api.public_read('page','/synthetic-m015');
  if value->'data'->>'title' is distinct from 'Synthetic page' or value::text like '%author_id%' or value::text like '%reviewer_id%' then raise exception 'Projection incorrect'; end if;
  insert into cms.revisions(entry_id,version_no,title,author_id) values(e,2,'Private draft',u);
@@ -27,7 +27,7 @@ begin
  perform api.admin_operation(claims,'withdraw_review',jsonb_build_object('id',review));
  if api.public_read('page','/synthetic-m015')->'data'<>'null'::jsonb then raise exception 'Withdrawn review visible'; end if;
  update iam.profiles set status='suspended' where id=w;
- blocked:=false; begin perform api.admin_operation(claims,'review_release',jsonb_build_object('id',l,'kind','content')); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'Suspended actor allowed'; end if;
+ blocked:=false; begin perform api.admin_operation(claims,'review_release',jsonb_build_object('id',l,'kind','content','expected_fingerprint',api.fingerprint(api.review_material('content',l)))); exception when insufficient_privilege then blocked:=true; end; if not blocked then raise exception 'Suspended actor allowed'; end if;
  if not exists(select 1 from api.invalidation_events where domain='review') then raise exception 'Invalidation missing'; end if;
  if has_function_privilege('anon','public.hfrf_service_gateway(text,jsonb,jsonb)','EXECUTE') or has_function_privilege('authenticated','api.service_gateway(text,jsonb,jsonb)','EXECUTE') or not has_function_privilege('service_role','public.hfrf_service_gateway(text,jsonb,jsonb)','EXECUTE') or has_table_privilege('service_role','api.release_reviews','SELECT') then raise exception 'Gateway grants invalid'; end if;
 end $t$;
