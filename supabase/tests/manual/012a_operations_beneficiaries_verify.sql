@@ -1,0 +1,35 @@
+begin;
+do $t$
+declare u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); pr uuid; p1 uuid; p2 uuid; c uuid; a uuid; b uuid; ass uuid; en uuid; note_id uuid; sc uuid; blocked boolean; dt date:=(now() at time zone 'Africa/Kampala')::date;
+begin
+ insert into auth.users(id) values(u),(v);
+ insert into iam.profiles(id,display_name,account_kind,status) values(u,'Synthetic staff','staff','active'),(v,'Synthetic reviewer','staff','active');
+ insert into operations.programmes(code,name,status) values('test_prog','Test programme','active') returning id into pr;
+ insert into operations.projects(programme_id,code,name,objective,status,education_scope) values(pr,'test_p1','Test project','Test objective','active',true) returning id into p1;
+ insert into operations.projects(programme_id,code,name,objective,status) values(pr,'test_p2','Other project','Test objective','active') returning id into p2;
+ insert into operations.communities(name,district,created_by) values('Synthetic community','Synthetic district',u) returning id into c;
+ blocked:=false; begin insert into operations.activities(project_id,community_id,title,starts_at,created_by) values(p1,c,'Bad',now(),u); exception when foreign_key_violation then blocked:=true; end; if not blocked then raise exception 'Uncovered community accepted'; end if;
+ insert into operations.project_communities(project_id,community_id,created_by) values(p1,c,u);
+ insert into operations.activities(project_id,community_id,title,starts_at,ends_at,created_by) values(p1,c,'Test activity',now()-interval '1 hour',now()-interval '1 minute',u) returning id into a;
+ update operations.activities set status='in_progress' where id=a; update operations.activities set status='completed' where id=a;
+ insert into beneficiary.beneficiaries(reference,given_name,community_id) values('T-BEN','Synthetic beneficiary',c) returning id into b;
+ blocked:=false; begin insert into beneficiary.enrolments(beneficiary_id,project_id,assessment_id,enrolled_on,created_by) values(b,p1,gen_random_uuid(),dt,u); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Unassessed enrolment accepted'; end if;
+ insert into beneficiary.assessments(beneficiary_id,project_id,assessor_id,assessment_date,decision) values(b,p1,u,dt,'eligible') returning id into ass;
+ insert into beneficiary.enrolments(beneficiary_id,project_id,assessment_id,enrolled_on,created_by) values(b,p1,ass,dt,u) returning id into en;
+ blocked:=false; begin insert into beneficiary.enrolments(beneficiary_id,project_id,assessment_id,enrolled_on,created_by) values(b,p1,ass,dt,u); exception when unique_violation then blocked:=true; end; if not blocked then raise exception 'Duplicate enrolment'; end if;
+ blocked:=false; begin insert into beneficiary.assistance_records(enrolment_id,project_id,activity_id,service_type,quantity,delivered_on,recorded_by,reference) values(en,p2,a,'Test',1,dt,u,'BAD'); exception when check_violation or foreign_key_violation then blocked:=true; end; if not blocked then raise exception 'Cross project service'; end if;
+ insert into beneficiary.assistance_records(enrolment_id,project_id,service_type,quantity,delivered_on,recorded_by,reference) values(en,p1,'Test',1,dt,u,'GOOD');
+ insert into finance.currencies(code,name,minor_unit,created_by) values('UGX','Synthetic',0,u);
+ update finance.currencies set status='active',approved_by=v;
+ insert into finance.settings(functional_currency,created_by) values('UGX',u); update finance.settings set status='approved',approved_by=v;
+ insert into beneficiary.scholarships(enrolment_id,academic_period,amount_minor,currency,created_by) values(en,'Test period',100,'UGX',u) returning id into sc;
+ blocked:=false; begin update beneficiary.scholarships set status='approved',approved_by=u where id=sc; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Self approved scholarship'; end if;
+ update beneficiary.scholarships set status='approved',approved_by=v where id=sc;
+ insert into beneficiary.case_notes(beneficiary_id,author_id,note) values(b,u,'Synthetic confidential text') returning id into note_id;
+ if exists(select 1 from audit.activity_logs where entity_id=note_id and changes::text like '%Synthetic confidential%') then raise exception 'Case note leaked'; end if;
+ blocked:=false; begin update beneficiary.case_notes set note='changed' where id=note_id; exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Case note rewritten'; end if;
+ update beneficiary.enrolments set status='completed',ended_on=dt where id=en;
+ blocked:=false; begin insert into beneficiary.assistance_records(enrolment_id,project_id,service_type,quantity,delivered_on,recorded_by,reference) values(en,p1,'Test',1,dt,u,'LATE'); exception when check_violation then blocked:=true; end; if not blocked then raise exception 'Closed enrolment served'; end if;
+ if has_table_privilege('authenticated','beneficiary.case_notes','SELECT') then raise exception 'Case notes exposed'; end if;
+end $t$;
+rollback;
