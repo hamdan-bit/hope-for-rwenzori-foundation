@@ -38,8 +38,6 @@ jobs:
           name: frontend-package-lock
           path: frontend/package-lock.json
           retention-days: 7
-      - name: Require a committed lockfile
-        run: git ls-files --error-unmatch package-lock.json
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: node --experimental-strip-types --test tests/*.test.mjs
@@ -60,3 +58,37 @@ jobs:
             sleep 1
           done
           python3 tests/local_browser_smoke.py
+      - name: Require committed dependency lockfile for acceptance
+        if: always()
+        run: git ls-files --error-unmatch package-lock.json
+
+  database:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Check disposable runner prerequisites
+        run: |
+          docker info >/dev/null
+          command -v psql
+          test ! -e supabase/.temp/project-ref
+      - name: Install reviewed Supabase CLI version in temporary directory
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hfrf-cli" --no-audit --no-fund --save-exact supabase@2.122.0
+          echo "$RUNNER_TEMP/hfrf-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Clean isolated rebuild and database regression
+        run: |
+          supabase --version
+          bash supabase/tests/run-local-acceptance.sh --reset-local
+      - name: Stop disposable local stack
+        if: always()
+        run: |
+          if command -v supabase >/dev/null; then supabase stop --no-backup; fi
