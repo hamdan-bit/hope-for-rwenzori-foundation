@@ -139,8 +139,11 @@ export async function verifyAnalytics({fixture,verifyMfa,gateway,sql,checked,bas
  if communications.marketing_allowed(sid,'newsletter') or communications.request_subscription('UAT06-PENDING@example.invalid','newsletter')->>'created'<>'false' then raise exception 'Consent or duplicate bypass';end if;
  x:=communications.request_subscription('uat06-confirmed@example.invalid','newsletter');
  sid:=(x->>'subscriber_id')::uuid;tok:=x->>'confirmation_token';unsub:=x->>'unsubscribe_token';
- if not communications.confirm_subscription(tok) or communications.confirm_subscription(tok) or not communications.marketing_allowed(sid,'newsletter') then raise exception 'Confirmation/replay failed';end if;
- if not communications.unsubscribe(unsub) or communications.marketing_allowed(sid,'newsletter') then raise exception 'Opt-out failed';end if;
+ if not communications.confirm_subscription(tok) then raise exception 'Confirmation failed';end if;
+ if communications.confirm_subscription(tok) then raise exception 'Confirmation replay accepted';end if;
+ if not communications.marketing_allowed(sid,'newsletter') then raise exception 'Confirmed consent unavailable';end if;
+ if not communications.unsubscribe(unsub) then raise exception 'Opt-out failed';end if;
+ if communications.marketing_allowed(sid,'newsletter') then raise exception 'Opt-out ineffective';end if;
  insert into communications.notifications(id,recipient_id,kind,title,dedupe_key) values
  ('${n1}','${id(notice.f.user.id)}','general','Synthetic notice A','uat06-notice-a'),
  ('${n2}','${id(noticeB.f.user.id)}','general','Synthetic notice B','uat06-notice-b');
