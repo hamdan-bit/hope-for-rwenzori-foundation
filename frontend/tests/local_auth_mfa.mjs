@@ -30,7 +30,12 @@ const checked=(r,label)=>{
 function sql(statement){
  const env={...process.env,PGHOST:'127.0.0.1',PGPORT:'54322',PGUSER:'postgres',PGDATABASE:'postgres',PGPASSWORD:'postgres'};
  for(const k of ['PGURL','DATABASE_URL','PGSERVICE','PGSERVICEFILE','PGOPTIONS'])delete env[k];
- execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-q'],{input:statement,env,stdio:['pipe','ignore','ignore']});
+ try{execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-v','VERBOSITY=sqlstate','-q'],{input:statement,env,stdio:['pipe','ignore','pipe']});}
+ catch(e){
+  // Never log stderr, SQL inputs, identifiers, tokens or query context.
+  const state=String(e.stderr??'').match(/ERROR:\s+([0-9A-Z]{5})(?:\s|$)/)?.[1]??'unknown';
+  throw new Error('Local SQL assertion failed: SQLSTATE='+state+' status='+(Number.isInteger(e.status)?e.status:'unknown'));
+ }
 }
 function totp(secret){
  let bits=0,value=0,bytes=[];
