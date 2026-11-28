@@ -46,12 +46,13 @@ async function gateway(path,token,body,expected){
  assert.ok(res.headers.get('cache-control')?.includes('no-store'),path+' cache control');
  return await res.json();
 }
-async function fixture(kind){
+async function fixture(kind,role='staff_cms_author'){
+ assert.ok(['staff_cms_author','staff_cms_reviewer','staff_cms_publisher','staff_donor_link_requester','staff_donor_link_reviewer'].includes(role),'Approved test role');
  const email='f011-'+kind+'-'+randomBytes(6).toString('hex')+'@example.invalid';
  const password='Test-'+randomBytes(24).toString('hex');
  const {user}=checked(await admin.auth.admin.createUser({email,password,email_confirm:true}),kind+' local provisioning');
  assert.match(user.id,/^[0-9a-f-]{36}$/);
- if(kind==='staff')sql("select iam.onboard_staff('"+user.id+"','Synthetic F011 staff','staff_cms_author',null);");
+ if(kind==='staff')sql("select iam.onboard_staff('"+user.id+"','Synthetic UAT staff','"+role+"',null);");
  const client=createClient(base,local.ANON_KEY,options);
  const data=checked(await client.auth.signInWithPassword({email,password}),kind+' password login');
  return {client,token:data.session.access_token,user};
@@ -85,20 +86,62 @@ await gateway('/donor',dt,{action:'register',args:{display_name:'Synthetic donor
 await gateway('/admin',dt,{action:'my_notifications',args:{}},403);
 await gateway('/donor',dt,{action:'receipt',args:{id:'00000000-0000-0000-0000-000000000000'}},403);
 console.log('PASS donor password + TOTP, AAL1 denial, AAL2 link gate, disabled registration, cross-role and receipt denial');
+// Expand to all six approved synthetic identities. No hosted provisioning.
+const cohort=[{fixture:staff,token:st,path:'/session',body:{}}];
+const roleMap=[
+ ['staff_cms_reviewer','cms.review'],
+ ['staff_cms_publisher','cms.publish'],
+ ['staff_donor_link_requester','fundraising.link_request'],
+ ['staff_donor_link_reviewer','fundraising.link_review']
+];
+const roleTokens=new Map();
+for(const [role,permission] of roleMap){
+ const f=await fixture('staff',role);
+ assert.equal((await gateway('/session',f.token,{},200)).data.status,'mfa_required');
+ await gateway('/admin',f.token,{action:'my_notifications',args:{}},403);
+ const token=await verifyMfa(f);
+ const session=(await gateway('/session',token,{},200)).data;
+ assert.equal(session.status,'ready');
+ assert.deepEqual(session.permissions,[{code:permission,scope_id:null}]);
+ await gateway('/admin',token,{action:'my_notifications',args:{}},403);
+ await gateway('/donor',token,{action:'session',args:{}},403);
+ cohort.push({fixture:f,token,path:'/session',body:{}});
+ roleTokens.set(role,token);
+ console.log('PASS UAT02 role '+role+' password/TOTP, exact permission, cross-role denial');
+}
 assert.match(donor.user.email,/^f011-donor-[a-f0-9]+@example\.invalid$/);
-sql("insert into iam.profiles(id,display_name,email,account_kind,status) values ('"+donor.user.id+"','Synthetic donor','"+donor.user.email+"','donor','active'); insert into fundraising.donors(profile_id,kind,display_name,email) values ('"+donor.user.id+"','individual','Synthetic donor','"+donor.user.email+"');");
+// Create only a legacy donor record in the disposable database, not a direct
+// account/profile link. The actual gateway must complete the reviewed link.
+const legacyId='00000000-0000-4000-8000-000000000702';
+sql("insert into fundraising.donors(id,kind,display_name,email) values ('"+legacyId+"','individual','Synthetic UAT donor','"+donor.user.email+"');");
+assert.equal((await gateway('/donor',dt,{action:'session',args:{}},200)).data.status,'link_required');
+const requestToken=roleTokens.get('staff_donor_link_requester');
+const reviewToken=roleTokens.get('staff_donor_link_reviewer');
+const proposal={action:'f010_link_propose',args:{id:legacyId,user_id:donor.user.id,verified:true}};
+await gateway('/admin',st,proposal,403);
+await gateway('/admin',reviewToken,proposal,403);
+const link=(await gateway('/admin',requestToken,proposal,200)).data;
+assert.match(link.id,/^[0-9a-f-]{36}$/);
+const reviewed=(await gateway('/admin',reviewToken,{action:'f010_link_list',args:{}},200)).data.find(x=>x.id===link.id);
+assert.ok(reviewed&&/^[a-f0-9]{64}$/.test(reviewed.fingerprint),'Reviewed material fingerprint required');
+const decide={action:'f010_link_decide',args:{id:link.id,decision:'approved',verified:true,fingerprint:reviewed.fingerprint}};
+await gateway('/admin',requestToken,decide,403);
+await gateway('/admin',reviewToken,{...decide,args:{...decide.args,fingerprint:'0'.repeat(64)}},409);
+assert.equal((await gateway('/donor',dt,{action:'session',args:{}},200)).data.status,'link_required');
+await gateway('/admin',reviewToken,decide,200);
 assert.equal((await gateway('/donor',dt,{action:'session',args:{}},200)).data.status,'ready');
 const dashboard=(await gateway('/donor',dt,{action:'dashboard',args:{}},200)).data;
 assert.equal(dashboard.profile.email,donor.user.email);
 assert.deepEqual(dashboard.donations,[]);
 assert.deepEqual(dashboard.receipts,[]);
 await gateway('/donor',dt,{action:'receipt',args:{id:'00000000-0000-0000-0000-000000000000'}},403);
-console.log('PASS linked donor authenticated dashboard and missing receipt denial');
-checked(await staff.client.auth.signOut({scope:'local'}),'staff sign out');
-checked(await donor.client.auth.signOut({scope:'local'}),'donor sign out');
-// Auth may reject a revoked token itself, or the database session check rejects it.
-for(const [path,token,body] of [['/session',st,{}],['/donor',dt,{action:'session',args:{}}]]){
- const res=await fetch(base+'/functions/v1/hfrf-service'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(25000)});
- assert.ok([401,403].includes(res.status),'Revoked session must fail');
+console.log('PASS UAT02 independent donor link through actual gateway, stale fingerprint and unauthorized proposal/decision denial');
+cohort.push({fixture:donor,token:dt,path:'/donor',body:{action:'session',args:{}}});
+for(const entry of cohort){
+ checked(await entry.fixture.client.auth.signOut({scope:'local'}),'local cohort sign out');
+ const res=await fetch(base+'/functions/v1/hfrf-service'+entry.path,{method:'POST',headers:{Authorization:'Bearer '+entry.token,'Content-Type':'application/json'},body:JSON.stringify(entry.body),redirect:'error',signal:AbortSignal.timeout(25000)});
+ assert.ok([401,403].includes(res.status),'Revoked cohort session must fail');
 }
+assert.equal(cohort.length,6);
+console.log('HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass');
 console.log('PASS signed-out session denial; local synthetic accounts discarded at stack cleanup');
