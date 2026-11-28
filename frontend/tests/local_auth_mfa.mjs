@@ -76,6 +76,15 @@ await gateway('/donor',dt,{action:'register',args:{display_name:'Synthetic donor
 await gateway('/admin',dt,{action:'my_notifications',args:{}},403);
 await gateway('/donor',dt,{action:'receipt',args:{id:'00000000-0000-0000-0000-000000000000'}},403);
 console.log('PASS donor password + TOTP, AAL1 denial, AAL2 link gate, disabled registration, cross-role and receipt denial');
+assert.match(donor.user.email,/^f011-donor-[a-f0-9]+@example\.invalid$/);
+sql("insert into iam.profiles(id,display_name,email,account_kind,status) values ('"+donor.user.id+"','Synthetic donor','"+donor.user.email+"','donor','active'); insert into fundraising.donors(profile_id,kind,display_name,email) values ('"+donor.user.id+"','individual','Synthetic donor','"+donor.user.email+"');");
+assert.equal((await gateway('/donor',dt,{action:'session',args:{}},200)).data.status,'ready');
+const dashboard=(await gateway('/donor',dt,{action:'dashboard',args:{}},200)).data;
+assert.equal(dashboard.profile.email,donor.user.email);
+assert.deepEqual(dashboard.donations,[]);
+assert.deepEqual(dashboard.receipts,[]);
+await gateway('/donor',dt,{action:'receipt',args:{id:'00000000-0000-0000-0000-000000000000'}},403);
+console.log('PASS linked donor authenticated dashboard and missing receipt denial');
 checked(await staff.client.auth.signOut({scope:'local'}),'staff sign out');
 checked(await donor.client.auth.signOut({scope:'local'}),'donor sign out');
 // Auth may reject a revoked token itself, or the database session check rejects it.
