@@ -11,8 +11,8 @@ const defaultUrl="https://svcyongnjgfzvgygsuhv.supabase.co";
 export function authClient(){
  const url=process.env.HFRF_SUPABASE_URL||defaultUrl;const key=process.env.HFRF_SUPABASE_PUBLISHABLE_KEY;
  if(!key||!key.startsWith("sb_publishable_"))throw Error("Auth unavailable");
- if(new URL(url).origin!==defaultUrl)throw Error("Wrong Auth project");
- return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>fetch(input,{...init,cache:"no-store",signal:AbortSignal.timeout(10000)})}});
+ if(url.replace(/\/$/,"")!==defaultUrl)throw Error("Wrong Auth project");
+ return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>fetch(input,{...init,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000)})}});
 }
 export async function readTokens(){
  const c=await cookies();return {access_token:c.get(accessName)?.value||"",refresh_token:c.get(refreshName)?.value||""};
@@ -34,8 +34,8 @@ export async function inspectToken(token:string):Promise<StaffSession>{
  if(!token||token.length>8192||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token))return {status:"signed_out"};
  try{
   const base=(process.env.HFRF_API_BASE_URL||defaultUrl+"/functions/v1/hfrf-service").replace(/\/$/,"");
-  if(new URL(base).origin!==defaultUrl)return {status:"unavailable"};
-  const r=await fetch(base+"/session",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}",cache:"no-store",signal:AbortSignal.timeout(10000)});
+  if(base!==defaultUrl+"/functions/v1/hfrf-service")return {status:"unavailable"};
+  const r=await fetch(base+"/session",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(10000)});
   if(r.status===401)return {status:"signed_out"};if(r.status===403)return {status:"denied"};if(!r.ok)return {status:"unavailable"};
   const j=await r.json();const d=j.data;if(j.version!==1||!d)return {status:"unavailable"};
   if(d.status==="mfa_required")return {status:"mfa_required"};
