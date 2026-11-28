@@ -1,4 +1,9 @@
--- Read-only verification for SQL Editor. Run after M003.
+-- Cumulative read-only assertions. Raise on any false result so CI cannot silently pass.
+begin read only;
+do $t$
+declare result record;
+begin
+ for result in
 with target as (
  select n.nspname,c.relname,c.oid,c.relrowsecurity
  from pg_class c join pg_namespace n on n.oid=c.relnamespace
@@ -21,4 +26,9 @@ union all select 'Four append-only audit triggers',count(*)=4
  and (t.tgtype::integer & 58)=58
 union all select 'Permission helper denies access',not iam.has_permission('cms.pages.publish')
 union all select 'Permission helper not client executable',not has_function_privilege('anon','iam.has_permission(text,uuid)','EXECUTE')
- and not has_function_privilege('authenticated','iam.has_permission(text,uuid)','EXECUTE');
+ and not has_function_privilege('authenticated','iam.has_permission(text,uuid)','EXECUTE')
+ loop
+  if result.passed is distinct from true then raise exception 'Configuration and audit verification failed: %',result.test; end if;
+ end loop;
+end $t$;
+rollback;

@@ -9,11 +9,11 @@ permissions:
   contents: read
 concurrency:
   group: hfrf-dev-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   frontend:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -38,8 +38,24 @@ jobs:
           name: frontend-package-lock
           path: frontend/package-lock.json
           retention-days: 7
-      - name: Require a committed lockfile
-        run: git ls-files --error-unmatch package-lock.json
+      - name: Export candidate lockfile for reviewed repository handoff
+        if: hashFiles('frontend/package-lock.json') != ''
+        run: |
+          if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then exit 0; fi
+          python3 - <<'PY'
+          import json, pathlib, base64, hashlib
+          data = pathlib.Path("package-lock.json").read_bytes()
+          lock = json.loads(data)
+          assert lock["lockfileVersion"] == 3
+          for pkg in lock["packages"].values():
+              resolved = pkg.get("resolved")
+              assert not resolved or resolved.startswith("https://registry.npmjs.org/")
+              assert not resolved or "@" not in resolved.split("/")[2]
+          print("HFRF_LOCK_SHA256:" + hashlib.sha256(data).hexdigest())
+          encoded = base64.b64encode(data).decode("ascii")
+          for i in range(0, len(encoded), 3000):
+              print("HFRF_LOCK_CHUNK:" + encoded[i:i+3000])
+          PY
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: node --experimental-strip-types --test tests/*.test.mjs
@@ -60,3 +76,48 @@ jobs:
             sleep 1
           done
           python3 tests/local_browser_smoke.py
+      - name: Require committed dependency lockfile for acceptance
+        if: always()
+        run: git ls-files --error-unmatch package-lock.json
+
+  database:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Check disposable runner prerequisites
+        run: |
+          docker info >/dev/null
+          command -v psql
+          test ! -e supabase/.temp/project-ref
+      - name: Install reviewed Supabase CLI version in temporary directory
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hfrf-cli" --no-audit --no-fund --save-exact supabase@2.122.0
+          echo "$RUNNER_TEMP/hfrf-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Clean isolated rebuild and database regression
+        id: db_regression
+        run: |
+          supabase --version
+          bash supabase/tests/run-local-acceptance.sh --reset-local
+      - name: Verify overlapping finance and operations transactions
+        run: python3 supabase/tests/local_concurrency.py
+      - name: Local logical backup and restore drill
+        run: bash supabase/tests/local_restore_drill.sh
+      - name: Local public and authenticated gateway acceptance
+        if: ${{ !cancelled() && steps.db_regression.outcome == 'success' }}
+        run: |
+          python3 supabase/tests/http/015_gateway_smoke.py http://127.0.0.1:54321/functions/v1/hfrf-service --empty-dev
+          npm ci --prefix frontend
+          node frontend/tests/local_auth_mfa.mjs
+      - name: Stop disposable local stack
+        if: always()
+        run: |
+          if command -v supabase >/dev/null; then supabase stop --no-backup; fi
