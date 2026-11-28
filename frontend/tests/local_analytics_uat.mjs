@@ -178,9 +178,17 @@ export async function verifyAnalytics({fixture,verifyMfa,gateway,sql,checked,bas
  await call(templateReview,'f008_template_approve',{id:t1,fingerprint:t.fingerprint});
  const t2=await create(author,'f008_template',{...template,body:'Synthetic revision two'});
  t=find(await read(templateReview,'templates'),'id',t2);assert.equal(t.version_no,2);
- await call(templateReview,'f008_template_approve',{id:t2,fingerprint:t.fingerprint});
+ // One enabled version per key: the second approval must fail until retirement.
+ await call(templateReview,'f008_template_approve',{id:t2,fingerprint:t.fingerprint},409);
  await call(templateReview,'f008_template_retire',{id:t1});
- assert.equal(find(await read(author,'templates'),'id',t1).enabled,false);
+ t=find(await read(templateReview,'templates'),'id',t2);
+ assert.equal(t.status,'draft');assert.equal(t.enabled,false);
+ await call(templateReview,'f008_template_approve',{id:t2,fingerprint:t.fingerprint});
+ const versions=(await read(author,'templates')).filter(x=>x.key===template.key);
+ assert.equal(find(versions,'id',t1).status,'retired');
+ assert.equal(find(versions,'id',t1).enabled,false);
+ assert.equal(find(versions,'id',t2).status,'approved');
+ assert.equal(versions.filter(x=>x.enabled).length,1);
  await read(author,'jobs',{},403);
  // Simulate expired pre-dispatch, expired dispatch and exhausted retry leases
  // through normal DB state transitions from the existing F008 recovery fixture.
