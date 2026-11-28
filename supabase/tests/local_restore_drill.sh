@@ -8,6 +8,8 @@ container=supabase_db_hfrf-mis
 docker inspect -f '{{.State.Running}}' "$container" | grep -qx true
 restore_db="hfrf_restore_$$"
 tmp="$(mktemp -d)"
+archive="/tmp/hfrf-restore-archive-$"
+list="/tmp/hfrf-restore-list-$"
 created=0
 marker=0
 db() { docker exec -i "$container" psql -X -U postgres -d "$1" -v ON_ERROR_STOP=1 -At; }
@@ -18,16 +20,25 @@ cleanup() {
   if [[ "$marker" == 1 ]]; then
     printf "%s\n" "delete from config.lookup_values where namespace='f011_restore_probe' and code='synthetic';" | db postgres || true
   fi
+  docker exec "$container" rm -f "$archive" "$list" || true
   rm -rf "$tmp"
 }
 trap cleanup EXIT
 printf "%s\n" "insert into config.lookup_values(namespace,code,label) values ('f011_restore_probe','synthetic','Synthetic restore marker');" | db postgres
 marker=1
-docker exec "$container" pg_dump -U postgres -d postgres -Fc > "$tmp/backup.dump"
+docker exec "$container" pg_dump -U postgres -d postgres -Fc --exclude-schema=cron > "$tmp/backup.dump"
 test -s "$tmp/backup.dump"
 docker exec "$container" createdb -U postgres -T template0 "$restore_db"
 created=1
-docker exec -i "$container" pg_restore -U supabase_admin -d "$restore_db" --exit-on-error < "$tmp/backup.dump"
+# pg_cron is primary-database-only. Exclude its extension metadata from
+# this alternate-database application recovery drill; retain all application ACLs.
+docker exec -i "$container" pg_restore --list < "$tmp/backup.dump" > "$tmp/full.list"
+awk '/ EXTENSION - pg_cron([[:space:]]|$)/ || / COMMENT - EXTENSION pg_cron([[:space:]]|$)/ { print ";" $0; next } { print }' "$tmp/full.list" > "$tmp/restore.list"
+grep -q '^;.* EXTENSION - pg_cron' "$tmp/restore.list"
+echo "Application recovery scope: cron schema and extension excluded"
+docker cp "$tmp/backup.dump" "$container:$archive"
+docker cp "$tmp/restore.list" "$container:$list"
+docker exec "$container" pg_restore -U supabase_admin -d "$restore_db" --exit-on-error --use-list="$list" "$archive"
 signature() {
   db "$1" <<'SQL'
 select count(*) || ':' || count(*) filter(where c.relrowsecurity)
@@ -44,4 +55,4 @@ expected="$(signature postgres)"
 actual="$(signature "$restore_db")"
 [[ "$actual" == "$expected" ]] || { echo "Restored signature mismatch"; exit 1; }
 [[ "$actual" == $'109:109\n42\nSynthetic restore marker\n0' ]] || { echo "Unexpected restore baseline"; exit 1; }
-echo "HFRF_RESTORE PASS local logical backup and restore, schema/RLS counts, migration ledger, synthetic marker and empty donation baseline"
+echo "HFRF_RESTORE PASS local application logical restore (scheduler excluded), schema/RLS counts, migration ledger, synthetic marker and empty donation baseline"
