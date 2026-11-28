@@ -223,7 +223,7 @@ begin
  begin
   update audit.activity_logs set action='tampered' where entity_id='${second}';
   raise exception 'Audit mutation accepted';
- exception when check_violation or insufficient_privilege then null;end;
+ exception when sqlstate '55000' then null;end;
 end $uat$;`);
 for(const x of cmsExtra){
  checked(await x.fixture.client.auth.signOut({scope:'local'}),'release role signout');
