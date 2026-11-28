@@ -2,14 +2,14 @@
 Updated: 28 November 2026, Africa/Kampala. Read AGENTS.md and DECISIONS.md first. Keep this file under 200 lines.
 
 ## Current goal
-Complete operational handover of the verified development MIS and close remaining production-readiness gates without changing the existing live website or activating payments.
+Finish UAT-02 six-account staff/donor Auth verification in disposable CI, then perform authorized hosted browser UAT when access is available, without changing production or activating payments.
 
 ## Current repository and deployment
 - Repo: https://github.com/hamdan-bit/hope-for-rwenzori-foundation; develop is integration branch; main remains 55799a12e47bbf86a57b03fe27d90ddb77f62e13.
 - F011 PR #1 merged d1b13a97a43dc3c820c07de8f911cad135a72e02; CI #28 46174442615 passed.
 - F012 PR #2 merged 42fcf83383c306a587baeae4fe15bb588cd06ee8 into develop after exact head ea8006290c73100fc4da7a46f944932531489da5 passed CI #34. Feature branch f012-operational-handover is historical, not new work base.
 - F012 runtime preview READY: https://hfrf-mis-9hyowytmp-dbr-systems.vercel.app/ ; deployment dpl_9NtTvTdsQk35zuL941Yp5GusdtW3, commit 42fcf83383c306a587baeae4fe15bb588cd06ee8, target null, SSO protected, alias hfrf-mis-dev-git-develop-dbr-systems.vercel.app. Team dbr-systems, project prj_mm3QleMzCWkJfHbev07s0Ve4hOyx.
-- After merge, only docs were edited/added (handoff and readiness register); latest pre-baton docs commit 06a4563d00d37a1213d707ec2e8df1ef82bc89f9. Verify actual develop head and any new doc-only CI; do not confuse with tested runtime SHA.
+- After merge, only docs were edited/added (handoff and readiness register); pre-UAT develop head 5e0e267b96131ab438c91dc8a9868875b19cd5e1. UAT-01 docs branch uat-hosted-readiness; verify PR and exact head CI before integration. Do not confuse doc SHA with tested runtime SHA.
 - Supabase ref svcyongnjgfzvgygsuhv, hfrf-mis-dev, eu-west-1, PostgreSQL 17.12; gateway https://svcyongnjgfzvgygsuhv.supabase.co/functions/v1/hfrf-service. Edge v12 last documented deployed source; recheck version if relevant.
 
 ## Completed and verified
@@ -35,6 +35,16 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 - Hosted 28 Nov 18:21:52 UTC snapshot: 109 tables/RLS, 42 migrations, zero direct grants, flags, integrations, queue jobs, expired leases, payment attempts, recurring plans; maintenance last success 18:21:00 UTC. Prior hosted profiles/donations/storage objects zero. ACTIVE_HEALTHY; advisor only INFO no-policy/unused-index; no WARN/ERROR. Vercel recent aggregated warning/error/fatal groups empty; not uptime proof.
 - Latest READY deployment from merge SHA checked; production main unchanged. Final F012 evidence recorded in docs/handover/readiness-register.md, F011 in docs/deployment/frontend-f011-acceptance.md.
 
+## UAT-01 preparation completed
+- docs/handover/hosted-uat-matrix.md: 45 uniquely numbered hosted cases, proposed initial six synthetic accounts, explicit access/fixture/gated workflow requirements, result record and cleanup plan.
+- docs/handover/uat-role-inventory.md: 47 exact role-permission mappings read from hosted iam.roles/iam.role_permissions/iam.permissions; 41 global, 6 project, all MFA. Verified all 47 role names referenced in the matrix and zero unknown codes.
+- Fresh hosted aggregate at 18:44:20 UTC: 109/109 RLS, 42 migrations, zero direct grants, flags/integrations, queue/expired leases, attempts/recurring plans. Maintenance age 20 seconds. auth.users, iam.profiles, fundraising.donors, fundraising.donations, storage.objects all zero. Vercel exact runtime preview READY; no hosted mutations or browser tests performed.
+- Hosted cases NOT RUN. Initial cohort and controlled cleanup now owner-approved, not provisioned hosted. Require authorized protected access and safe retention/cleanup; do not use public signup or invite emails. If no safe cleanup, use disposable local only.
+
+## UAT-02 checkpoint
+- Owner approved six temporary synthetic accounts and controlled fixture cleanup. No repeat approval needed for this cohort. Protected hosted browser access remains unavailable; do not circumvent administrator restriction. Hosted counts auth.users, iam.profiles, fundraising.donors/donations/donor_link_reviews, config.feature_flags/integration_settings, communications.message_jobs and fundraising.payment_attempts all zero; no hosted writes.
+- frontend/tests/local_auth_mfa.mjs expanded at 7cefa44387f947894ba0926ff125c4f6c994a8b9: 5 exact staff roles + donor, actual local password/TOTP, AAL1 denial, permissions, cross-role denial, independent gateway donor-link proposal/review with stale fingerprint rejection, ready dashboard and all-six revocation. Replaces direct synthetic linkage shortcut. CI pending; no new runtime changes.
+
 ## In progress / unfinished
 - No known failing test in #34. Development implementation is accepted; production operational release gates are open.
 - Authorised protected hosted browser/Auth: synthetic staff and donor end-to-end tests, positive receipt/media paths, all module read/write/role/ownership and independent review actions, full negative matrix; use approved fixtures, not real personal data.
@@ -53,10 +63,10 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 - Node20-based pinned GitHub actions emitted deprecation warnings earlier; update only reviewed pins in a separate task. Empty dev unused indexes intentionally retained. No approved branding/content migration yet. Public repo: no secrets or real records.
 
 ## Exact next steps
-1. Open docs/handoff/AGENTS.md, DECISIONS.md, HANDOFF.md and docs/handover/readiness-register.md on develop. Fetch live develop/main/PR #2/CI and preview state; verify doc-only changes after runtime SHA. If runtime unchanged and #34 green, do not redo F011/F012 implementation or merge.
-2. Use owner-approved development scope to prepare a synthetic hosted UAT matrix from docs/handover/user-training-manual.md and readiness-register.md. Obtain authorised protected access and synthetic fixture approval before provisioning; no production credentials or bypass. Record each case and cleanup; mark blocked honestly.
-3. Execute manual accessibility and representative performance tests on authorized preview; record scope, sample size, failures and remediation in feature PR. Keep current security architecture and noindex/SSO.
-4. Prepare private operational signoff: owner/custodian roles, training and incident/alert exercises; confirm backup plan and isolated recovery authorization. No real data or hosted restore until specifically approved. Verify separate Storage/scheduler recovery and actual RPO/RTO.
-5. Complete approved media/evidence, official receipt and gated non-payment workflows by reviewed scope; do not invent new roadmap phase or enable external providers. Independently review security/UAT before a separate production decision.
-6. For every change branch from develop, run exact-head CI, merge verified changes to develop only, verify protected Vercel preview READY; keep main/domain untouched. Update HANDOFF (<200 lines), DECISIONS for durable changes and AGENTS for rules/stack/map. Commit documents with work and link evidence.
-7. Treat legal/bank/provider approval and payment integration as a future separate milestone; get explicit activation approval after sandbox, signature, idempotency and reconciliation tests. Never infer approval from F012.
+1. Read the three handoff files and UAT matrix/inventory. PR #3 branch uat-hosted-readiness now includes UAT-02 expanded local test. Verify latest exact head CI; look for HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass; fix actual failures without weakening controls. Merge to develop only if both jobs green. No runtime deployment needed for tests/docs.
+2. Owner already approved initial six identities and controlled cleanup. Obtain authorized operator access to existing protected preview; verify fixture retention/cleanup before provisioning. Do not ask for secrets in chat or bypass protection. Confirm hosted fixture retention/cleanup before provisioning; use disposable local if unsafe. No email, signup or provider activation.
+3. Run H cases first (anonymous protected preview checks UAT-01–05, 41), then F cases in approved batches. Record PASS/FAIL/BLOCKED/NOT RUN, actual evidence and cleanup. Expand to subsequent roles and donor B/two projects only within approved scope; no self-approval. G cases require separate approved gated workflow; default denial can be tested without activation.
+4. Execute manual accessibility and representative performance tests on authorized preview; report scope and failures, no production load. Prepare private training/access signoff, monitoring alerts and recovery plan; hosted backup/restore requires separate authorization.
+5. Complete approved media/evidence, official receipt and gated non-payment workflows by reviewed scope. Independent security review/UAT before separate production release decision.
+6. Every change: branch from develop, run exact-head CI, merge verified changes to develop, deploy protected preview only for runtime changes. Update HANDOFF (<200 lines), DECISIONS and AGENTS as applicable; record evidence. Keep main/domain unchanged.
+7. Payments remain separate future milestone pending legal, provider and bank approval, sandbox signature/idempotency/reconciliation and explicit activation.

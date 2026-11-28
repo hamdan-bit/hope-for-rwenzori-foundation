@@ -19,6 +19,7 @@ Hope for Rwenzori Foundation Management Information System: public CMS website, 
 ## Repository map
 - docs/handoff/{AGENTS,DECISIONS,HANDOFF}.md: persistent AI context; update after every task.
 - docs/handover/{README,administrator-handbook,deployment-runbook,monitoring-runbook,disaster-recovery,user-training-manual,readiness-register}.md: operational handover.
+- docs/handover/hosted-uat-matrix.md: 45 hosted acceptance cases, fixture/cleanup gates; uat-role-inventory.md: 47 verified role templates, not real assignments. Never mark unexecuted UAT as passed; obtain explicit synthetic fixture and protected-access approval, preserve audit/ledger retention.
 - docs/deployment/final-backend-acceptance-report.md: M001–M016 history; frontend-f001-acceptance.md through frontend-f011-acceptance.md: milestone evidence (old pending claims superseded by later tests). local-backend.md is historical setup guidance.
 - frontend/package.json, package-lock.json, tsconfig.json, next.config.ts, postcss.config.mjs: toolchain, exact deps, headers and build config. frontend/.env.example: config names.
 - frontend/app/layout.tsx, globals.css, robots.ts, not-found.tsx: shell, design tokens, skip link, noindex and fallback.
@@ -59,3 +60,5 @@ Run frontend: npm ci; npm run typecheck; npm run build; npm run dev. CI: node --
 - Never edit applied migrations; add reviewed migration, compare ledger, run advisors and isolated regression. Never drop unused indexes based solely on empty dev. Pin versions, commit lockfile, use npm ci, check diff.
 - Before merge require exact-head frontend + database CI success; verify Git/Vercel IDs; deploy only protected development preview. Report test scope, failed/skipped checks, current commit and actual deployment status. Build READY is not UAT. No background-work promises.
 - At start of EVERY task read these three files and recheck live repo/CI/deployment. At end update HANDOFF with evidence, exact commit/run, remaining work and numbered next steps (<200 lines); append durable decisions to DECISIONS; update AGENTS if rules/stack/map change. Commit docs with work, avoid endless report-only CI loops; record tested runtime SHA separately. Do not put these files on main while production is frozen.
+
+- UAT-02: owner authorized initial six synthetic test identities and controlled fixture cleanup only. Do not repeat the same approval request. Hosted provisioning still requires an authorized protected browser session and verified safe retention/cleanup; no access-control bypass or alternate route around administrator restrictions. Local CI test frontend/tests/local_auth_mfa.mjs covers actual six-account MFA and reviewed linkage; do not equate local success with hosted UAT.

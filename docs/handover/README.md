@@ -9,6 +9,8 @@ Approved scope: operational documentation, deployment, monitoring, staff trainin
 - [Staff and donor training manual](user-training-manual.md)
 - [Backup and disaster recovery](disaster-recovery.md)
 - [Release readiness and UAT](readiness-register.md)
+- [Hosted UAT matrix (45 cases)](hosted-uat-matrix.md)
+- [Verified role inventory (47 mappings)](uat-role-inventory.md)
 
 F011 evidence: [development acceptance](../deployment/frontend-f011-acceptance.md). These documents describe actual current capabilities and proposed operating targets; they do not imply live access or production readiness. The organisation must name the accountable staff, approve policies and rehearse the procedures before accepting custody.
 
