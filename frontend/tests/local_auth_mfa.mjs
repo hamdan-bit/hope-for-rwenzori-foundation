@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {verifyFinance} from './local_finance_uat.mjs';
 import {verifyOperations} from './local_operations_uat.mjs';
+import {verifyAnalytics} from './local_analytics_uat.mjs';
 import {execFileSync} from 'node:child_process';
 import {randomBytes,createHmac} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
@@ -50,7 +51,7 @@ async function gateway(path,token,body,expected){
 }
 async function fixture(kind,role='staff_cms_author',scope=null){
  assert.ok(scope===null||/^[0-9a-f-]{36}$/.test(scope),'Valid local scope UUID');
- assert.ok(['staff_cms_author','staff_cms_reviewer','staff_cms_publisher','staff_donor_link_requester','staff_donor_link_reviewer','staff_release_reviewer','staff_release_withdrawer','staff_donation_recorder','staff_transaction_reader','staff_verified_event_poster','staff_budget_preparer','staff_budget_reviewer','staff_expense_requester','staff_expense_reviewer','staff_financial_reporter','staff_reconciliation_preparer','staff_ledger_reader','staff_operations_manager','staff_project_officer','staff_case_intake','staff_project_assistance','staff_scholarship_reviewer','staff_safeguarding_officer','staff_consent_officer','staff_hr_officer','staff_volunteer_manager','staff_volunteer_reviewer','staff_partnership_manager','staff_grant_reviewer','staff_partner_publisher'].includes(role),'Approved test role');
+ assert.ok(['staff_cms_author','staff_cms_reviewer','staff_cms_publisher','staff_donor_link_requester','staff_donor_link_reviewer','staff_release_reviewer','staff_release_withdrawer','staff_donation_recorder','staff_transaction_reader','staff_verified_event_poster','staff_budget_preparer','staff_budget_reviewer','staff_expense_requester','staff_expense_reviewer','staff_financial_reporter','staff_reconciliation_preparer','staff_ledger_reader','staff_operations_manager','staff_project_officer','staff_case_intake','staff_project_assistance','staff_scholarship_reviewer','staff_safeguarding_officer','staff_consent_officer','staff_hr_officer','staff_volunteer_manager','staff_volunteer_reviewer','staff_partnership_manager','staff_grant_reviewer','staff_partner_publisher','staff_me_manager','staff_me_recorder','staff_me_reviewer','staff_me_reporter','staff_impact_publisher','staff_enquiry_officer','staff_subscription_reader','staff_template_author','staff_template_reviewer','staff_queue_operator','staff_notifications'].includes(role),'Approved test role');
  const email='f011-'+kind+'-'+randomBytes(6).toString('hex')+'@example.invalid';
  const password='Test-'+randomBytes(24).toString('hex');
  const {user}=checked(await admin.auth.admin.createUser({email,password,email_confirm:true}),kind+' local provisioning');
@@ -244,5 +245,6 @@ for(const entry of cohort){
 assert.equal(cohort.length,6);
 console.log('HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass');
 await verifyFinance({fixture,verifyMfa,gateway,sql,checked,base});
-await verifyOperations({fixture,verifyMfa,gateway,sql,checked,base});
+const projects=await verifyOperations({fixture,verifyMfa,gateway,sql,checked,base});
+await verifyAnalytics({fixture,verifyMfa,gateway,sql,checked,base,projects});
 console.log('PASS signed-out session denial; local synthetic accounts discarded at stack cleanup');
