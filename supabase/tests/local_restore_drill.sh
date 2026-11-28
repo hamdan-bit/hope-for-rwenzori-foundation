@@ -27,7 +27,7 @@ docker exec "$container" pg_dump -U postgres -d postgres -Fc > "$tmp/backup.dump
 test -s "$tmp/backup.dump"
 docker exec "$container" createdb -U postgres -T template0 "$restore_db"
 created=1
-docker exec -i "$container" pg_restore -U postgres -d "$restore_db" --exit-on-error < "$tmp/backup.dump"
+docker exec -i "$container" pg_restore -U supabase_admin -d "$restore_db" --exit-on-error < "$tmp/backup.dump"
 signature() {
   db "$1" <<'SQL'
 select count(*) || ':' || count(*) filter(where c.relrowsecurity)
