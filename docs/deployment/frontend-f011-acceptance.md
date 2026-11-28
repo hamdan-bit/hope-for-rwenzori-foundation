@@ -19,7 +19,7 @@ Assessment: 28 November 2026, Africa/Kampala. Environment: HFRF-MIS development 
 
 - Owner approved development continuation and reviewed acceptance. Owner explicitly deferred live payments pending legal allowance and verified supplier/provider and bank arrangements.
 - PR [#1](https://github.com/hamdan-bit/hope-for-rwenzori-foundation/pull/1) merged into develop; merge commit d1b13a97a43dc3c820c07de8f911cad135a72e02. Main remains 55799a12e47bbf86a57b03fe27d90ddb77f62e13. No production promotion.
-- Vercel project hfrf-mis-dev (team dbr-systems) protected preview deployment dpl_6qCBTCVxuwsbuFzGfEiMkmoJD9nx from develop merge commit d1b13a97a43dc3c820c07de8f911cad135a72e02, URL https://hfrf-mis-a3bvy9omy-dbr-systems.vercel.app/. Target null (preview). Deployment initiated; final status to be checked against Vercel. SSO protection remains enabled. No protected hosted browser acceptance claimed.
+- Vercel project hfrf-mis-dev (team dbr-systems) protected preview deployment dpl_6qCBTCVxuwsbuFzGfEiMkmoJD9nx from develop merge commit d1b13a97a43dc3c820c07de8f911cad135a72e02, URL https://hfrf-mis-a3bvy9omy-dbr-systems.vercel.app/. Target null (preview). Vercel confirmed READY with Git commit d1b13a97a43dc3c820c07de8f911cad135a72e02 and branch-specific develop alias. Subsequent commits contain only this acceptance documentation. SSO protection remains enabled. No protected hosted browser acceptance claimed.
 - GitHub Actions uses development-only triggers, read-only permissions, pinned action SHAs, isolated local database with no hosted credentials. Tracked lockfile accepted. Temporary lockfile candidate upload/handoff steps remain redundant cleanup work; no security claim beyond tests performed.
 
 ## Payment activation — deferred separate milestone
