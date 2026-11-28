@@ -106,6 +106,10 @@ jobs:
         run: |
           supabase --version
           bash supabase/tests/run-local-acceptance.sh --reset-local
+      - name: Verify overlapping finance and operations transactions
+        run: python3 supabase/tests/local_concurrency.py
+      - name: Local logical backup and restore drill
+        run: bash supabase/tests/local_restore_drill.sh
       - name: Stop disposable local stack
         if: always()
         run: |
