@@ -81,3 +81,6 @@ Owner explicitly approved the six temporary synthetic development accounts and c
 
 ## UAT-02 final local evidence
 CI #44 (46177922198), both jobs success, exact head f4d736c51a4fc4132a612f6b0fcd317836c6ee4f. HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass. Local gateway covers authentication, role boundaries, independent donor linkage, stale rejection, ready dashboard and session revocation. Stack discarded successfully. PR #3 merged e98b2db8713da30bc03fb7de01a11d20fa1cc0ca. This is LOCAL PASS evidence for corresponding checks, not a hosted browser result. All hosted cases remain NOT RUN/BLOCKED by authorized access; no persistent fixtures created. No further owner approval needed for the original six temporary identities and controlled cleanup.
+
+## UAT-03 local CMS checkpoint
+Local authenticated gateway coverage for cases UAT-11–14 added to frontend/tests/local_auth_mfa.mjs. Two additional release reviewer/withdrawer identities are disposable only. Draft, review, publication, approval and withdrawal use actual API calls, not direct SQL mutations; read audit/history checks and rejected append-only mutation probe are local. CI pending. Hosted outcomes remain NOT RUN/BLOCKED; no hosted publication or expanded hosted account authorization inferred.

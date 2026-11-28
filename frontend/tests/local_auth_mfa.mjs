@@ -47,7 +47,7 @@ async function gateway(path,token,body,expected){
  return await res.json();
 }
 async function fixture(kind,role='staff_cms_author'){
- assert.ok(['staff_cms_author','staff_cms_reviewer','staff_cms_publisher','staff_donor_link_requester','staff_donor_link_reviewer'].includes(role),'Approved test role');
+ assert.ok(['staff_cms_author','staff_cms_reviewer','staff_cms_publisher','staff_donor_link_requester','staff_donor_link_reviewer','staff_release_reviewer','staff_release_withdrawer'].includes(role),'Approved test role');
  const email='f011-'+kind+'-'+randomBytes(6).toString('hex')+'@example.invalid';
  const password='Test-'+randomBytes(24).toString('hex');
  const {user}=checked(await admin.auth.admin.createUser({email,password,email_confirm:true}),kind+' local provisioning');
@@ -136,6 +136,102 @@ assert.deepEqual(dashboard.donations,[]);
 assert.deepEqual(dashboard.receipts,[]);
 await gateway('/donor',dt,{action:'receipt',args:{id:'00000000-0000-0000-0000-000000000000'}},403);
 console.log('PASS UAT02 independent donor link through actual gateway, stale fingerprint and unauthorized proposal/decision denial');
+// UAT-03 runs with genuine local MFA identities, never hosted fixtures.
+const cmsCall=async(token,action,args,expected=200)=>(await gateway('/admin',token,{action,args},expected)).data;
+const editor=roleTokens.get('staff_cms_reviewer'),publisher=roleTokens.get('staff_cms_publisher');
+const cmsExtra=[];
+for(const [role,permission] of [['staff_release_reviewer','publishing.review'],['staff_release_withdrawer','publishing.withdraw']]){
+ const f=await fixture('staff',role);
+ const token=await verifyMfa(f);
+ assert.deepEqual((await gateway('/session',token,{},200)).data.permissions,[{code:permission,scope_id:null}]);
+ cmsExtra.push({fixture:f,token,path:'/session',body:{}});
+}
+const releaseReviewer=cmsExtra[0].token,reviewWithdrawer=cmsExtra[1].token;
+const route='/uat03-synthetic';
+const publicPage='/public?resource=page&key='+encodeURIComponent(route);
+const hidden=async()=>{await gateway(publicPage,null,null,404);const list=(await gateway('/public?resource=pages',null,null,200)).data;assert.ok(!list.some(x=>x.route===route),'Hidden content in public list');};
+const uuidCheck=id=>{assert.match(id,/^[0-9a-f-]{36}$/);return id;};
+await hidden();
+const draftArgs={kind:'page',slug:'uat03-synthetic',route,title:'Synthetic UAT03 draft'};
+await cmsCall(staff.token,'new_draft',draftArgs,403);
+await cmsCall(editor,'new_draft',draftArgs,403);
+const rev=uuidCheck((await cmsCall(st,'new_draft',draftArgs)).id);
+const detail=await cmsCall(st,'draft_detail',{id:rev});
+const entry=uuidCheck(detail.revision.entry_id);
+const save={id:rev,expected_updated_at:detail.revision.updated_at,title:'Synthetic UAT03 reviewed page',blocks:[{position:0,kind:'heading',heading:'Synthetic heading'},{position:1,kind:'text',body:'Synthetic published text'}]};
+await cmsCall(st,'save_draft',{...save,expected_updated_at:'2000-01-01T00:00:00Z'},409);
+await cmsCall(st,'save_draft',save);
+assert.equal((await cmsCall(st,'draft_detail',{id:rev})).blocks[1].body,'Synthetic published text');
+assert.equal((await cmsCall(publisher,'cms_catalogue',{})).revisions.length,0);
+await cmsCall(publisher,'publish_content',{id:rev},409);
+await hidden();
+await cmsCall(st,'submit_draft',{id:rev});
+await cmsCall(st,'review_draft',{id:rev,decision:'approved'},403);
+assert.equal((await cmsCall(editor,'review_detail',{id:rev})).revision.status,'in_review');
+await cmsCall(editor,'review_draft',{id:rev,decision:'approved'});
+await cmsCall(editor,'publish_content',{id:rev},403);
+await hidden();
+assert.equal((await cmsCall(publisher,'cms_inspect_approved',{id:rev})).blocks[0].heading,'Synthetic heading');
+const release=uuidCheck((await cmsCall(publisher,'publish_content',{id:rev})).id);
+await hidden();
+const material=await cmsCall(releaseReviewer,'review_material',{id:release,kind:'content'});
+assert.equal(material.data.title,save.title);
+assert.match(material.expected_fingerprint,/^[0-9a-f]{64}$/);
+const approval={id:release,kind:'content',expected_fingerprint:material.expected_fingerprint};
+await cmsCall(publisher,'review_release',approval,403);
+await cmsCall(releaseReviewer,'review_release',{id:release,kind:'content'},409);
+await cmsCall(releaseReviewer,'review_release',{...approval,expected_fingerprint:'0'.repeat(64)},409);
+await hidden();
+const review=uuidCheck((await cmsCall(releaseReviewer,'review_release',approval)).id);
+const visible=(await gateway(publicPage,null,null,200)).data;
+assert.equal(visible.title,save.title);
+assert.equal(visible.blocks[1].body,'Synthetic published text');
+for(const key of ['author_id','reviewer_id','published_by','review_note'])assert.ok(!Object.hasOwn(visible,key),'Private field in projection');
+assert.ok((await gateway('/public?resource=pages',null,null,200)).data.some(x=>x.route===route),'Published page missing in list');
+const restored=uuidCheck((await cmsCall(st,'restore_version',{id:rev})).id);
+const cloned=await cmsCall(st,'draft_detail',{id:restored});
+assert.equal(cloned.revision.version_no,2);
+assert.equal(cloned.revision.status,'draft');
+assert.equal((await gateway(publicPage,null,null,200)).data.title,save.title);
+await cmsCall(releaseReviewer,'withdraw_review',{id:review},403);
+await cmsCall(reviewWithdrawer,'withdraw_review',{id:review});
+await hidden();
+await cmsCall(st,'save_draft',{id:restored,expected_updated_at:cloned.revision.updated_at,title:'Synthetic UAT03 second version',blocks:[{position:0,kind:'text',body:'Synthetic second version'}]});
+await cmsCall(st,'submit_draft',{id:restored});
+await cmsCall(editor,'review_draft',{id:restored,decision:'approved'});
+const second=uuidCheck((await cmsCall(publisher,'publish_content',{id:restored})).id);
+// A prior real fingerprint from a different release must not approve new material.
+await cmsCall(releaseReviewer,'review_release',{id:second,kind:'content',expected_fingerprint:material.expected_fingerprint},409);
+await hidden();
+const secondMaterial=await cmsCall(releaseReviewer,'review_material',{id:second,kind:'content'});
+assert.notEqual(secondMaterial.expected_fingerprint,material.expected_fingerprint);
+const secondReview=uuidCheck((await cmsCall(releaseReviewer,'review_release',{id:second,kind:'content',expected_fingerprint:secondMaterial.expected_fingerprint})).id);
+assert.equal((await gateway(publicPage,null,null,200)).data.title,'Synthetic UAT03 second version');
+await cmsCall(st,'withdraw_content',{id:second},403);
+await cmsCall(publisher,'withdraw_content',{id:second});
+await hidden();
+// Verify attribution, retained revisions/releases, withdrawal and immutable audit evidence.
+// All IDs are generated in the disposable stack and validated before interpolation.
+for(const id of [staff.user.id,entry,rev,restored,release,second,review,secondReview,cmsExtra[0].fixture.user.id,cmsExtra[1].fixture.user.id])uuidCheck(id);
+sql(`do $uat$
+begin
+ if not exists(select 1 from cms.revisions where id='${rev}' and entry_id='${entry}' and status='approved' and author_id='${staff.user.id}' and reviewer_id<>author_id) then raise exception 'Editorial history missing';end if;
+ if not exists(select 1 from cms.releases where id='${second}' and withdrawn_at is not null) then raise exception 'Withdrawal history missing';end if;
+ if not exists(select 1 from api.release_reviews where id='${review}' and withdrawn_at is not null and withdrawn_by='${cmsExtra[1].fixture.user.id}') then raise exception 'Review withdrawal missing';end if;
+ if not exists(select 1 from audit.data_access_logs where resource_id='${rev}' and actor_id='${staff.user.id}') or not exists(select 1 from audit.data_access_logs where resource_id='${release}' and actor_id='${cmsExtra[0].fixture.user.id}') then raise exception 'Read audit missing';end if;
+ if not exists(select 1 from audit.activity_logs where entity_id='${second}' and entity_schema='cms' and entity_table='releases' and action='cms.update' and changes->>'withdrawn'='true') then raise exception 'Withdrawal audit missing';end if;
+ begin
+  update audit.activity_logs set action='tampered' where entity_id='${second}';
+  raise exception 'Audit mutation accepted';
+ exception when sqlstate '55000' then null;end;
+end $uat$;`);
+for(const x of cmsExtra){
+ checked(await x.fixture.client.auth.signOut({scope:'local'}),'release role signout');
+ const res=await fetch(base+'/functions/v1/hfrf-service/session',{method:'POST',headers:{Authorization:'Bearer '+x.token,'Content-Type':'application/json'},body:'{}',redirect:'error',signal:AbortSignal.timeout(25000)});
+ assert.ok([401,403].includes(res.status),'Revoked release session must fail');
+}
+console.log('HFRF_UAT03_LOCAL draft=pass editorial=pass fingerprint=pass visibility=pass withdrawal=pass audit=pass release_sessions_revoked=2');
+
 cohort.push({fixture:donor,token:dt,path:'/donor',body:{action:'session',args:{}}});
 for(const entry of cohort){
  checked(await entry.fixture.client.auth.signOut({scope:'local'}),'local cohort sign out');
