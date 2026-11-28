@@ -1,0 +1,77 @@
+# Hosted UAT — execution matrix and fixture plan
+
+Prepared 28 November 2026 (EAT). Proposed checkpoint: UAT-01, after accepted F012. This is a test plan, not a production release or completed hosted UAT. Use protected development preview https://hfrf-mis-9hyowytmp-dbr-systems.vercel.app/ (deployment dpl_9NtTvTdsQk35zuL941Yp5GusdtW3, runtime commit 42fcf83383c306a587baeae4fe15bb588cd06ee8). Supabase dev svcyongnjgfzvgygsuhv only. Check current source and deployment before running.
+
+## Preflight evidence
+- F012 CI #34 (46176259782) frontend/database jobs green. Local API/MFA, 16 browser configurations, SQL and restore verified. After F012 runtime merge only four documentation files changed on develop as of preflight.
+- Read-only development health snapshot at 18:44:20 UTC: 109/109 RLS tables, zero direct grants, 42 migrations; zero feature flags, integration rows, queue jobs, expired leases, payment attempts and recurring plans; maintenance last success 18:44:00 UTC (20 seconds earlier).
+- Separate aggregate counts: auth.users=0, iam.profiles=0, fundraising.donors=0, fundraising.donations=0, storage.objects=0. 47 role-permission mappings, all MFA-required; see [role inventory](uat-role-inventory.md).
+- Vercel READY, preview target null, exact F012 runtime SHA. Hosted protected browser access previously blocked by execution policy; do not bypass. No hosted identities provisioned, no hosted form submission, no real data or external calls.
+
+## Execution prerequisites and stop rules
+Owner/custodian separately approves (1) temporary synthetic fixture scope, accounts, roles, two project scopes and maximum lifetime, (2) approved access to existing protected preview using their own Vercel session, (3) cleanup and rollback plan. No production environment or protection changes, no external invitation email, live payment/worker/marketing/turnstile activation, no real beneficiaries or receipts. Do not request secrets in chat or store them in repository. If protected access cannot be granted, stop hosted work and continue disposable local regression only. An unexecuted case is NOT PASS. Use cases marked H only after access; F additionally requires approved fixtures; G additionally requires a separately approved configuration/evidence workflow. G cases can be tested for default denial without activating the feature.
+
+### Minimal initial cohort (proposed, not provisioned)
+- Use unique run label UAT-YYYYMMDD-NN and reserved example.invalid addresses only, administratively confirmed synthetic identities using approved Auth console/administrative mechanism without sending mail. Actual password/MFA setup through approved secure channels, no shared accounts. Keep a private manifest of IDs, role, scope, creation and expiry; publish aliases only.
+- Initial six accounts: CMS author, CMS reviewer, CMS publisher, donor-link requester, donor-link reviewer, synthetic donor A. Use actual role codes staff_cms_author, staff_cms_reviewer, staff_cms_publisher, staff_donor_link_requester, staff_donor_link_reviewer. Unlinked donor B and scoped/project and finance roles are subsequent batches after initial tests. Separate independent reviewers from authors.
+- Use iam.onboard_staff(p_user_id,p_display_name,p_role_code,p_scope_id) as database owner, only for verified synthetic Auth users; role templates in inventory. For project-scoped roles use approved existing iam.scopes project UUID from actual synthetic project workflow, never substitute arbitrary UUID. Owner must approve any prerequisite setup.
+- For donor history use separately authorised synthetic legacy record with exact verified email, independent review via f010_link_propose/f010_link_decide; no shortcut direct link in hosted. Existing local_auth_mfa.mjs direct synthetic linking is disposable CI only. Public signup and registration remain off. No financial event attestation or official receipt generation unless separate evidence workflow approved.
+- Public content remains unpublished unless owner approves synthetic reviewed publication on protected development; approved content fixture and media lifecycle require separate cleanup plan. Never use real images/identities.
+- Prefer reversible draft and read-only operations. Before any persistent record, map FK/audit/ledger retention and approved cleanup path. Do not delete immutable ledger/audit data, disable triggers, or reset hosted database; if cleanup cannot be proven, use disposable local environment instead. Sign out/revoke sessions, suspend temporary profiles through owner procedure; reconcile manifest, report residual audit/history and obtain closure. Compare before/after aggregate snapshot; don't claim zero records if audit retention prevents removal.
+
+## UAT cases
+All cases initially NOT RUN for hosted environment. Local evidence is a reference, not hosted acceptance. H = protected browser access; F = fixture approval; G = separate gated workflow/configuration. Case results must be recorded with observed evidence, not expected outcomes.
+
+| ID | Access | Role / interface | Expected acceptance |
+|---|---|---|---|
+| UAT-01 | H | /api/health | 200 and backend available; no-store; 503 is failure, protection 401/403 is blocked |
+| UAT-02 | H | /, /programmes, /projects, /campaigns, /news, /stories, /impact, /reports, /partners | Reviewed projections only; missing vs unavailable clear, no fabricated counts |
+| UAT-03 | H | /admin and /donor signed out | Redirect to correct login, no private data |
+| UAT-04 | H | /api/donor/receipt/00000000-0000-4000-8000-000000000001 and /api/staff-media/ same UUID | Generic 404 and no-store; no enumeration |
+| UAT-05 | H | /contact, /get-involved, /newsletter, /donor/signup | Disabled gates accurately represented; no real submission |
+| UAT-06 | F | staff_cms_author /staff/login and /staff/mfa | Password then verified TOTP, session ready only after AAL2 |
+| UAT-07 | F | staff_cms_author /admin before MFA | No private access at AAL1; route to MFA |
+| UAT-08 | F | staff_cms_author /admin/pages vs /admin/donors | Own permitted module visible, unassigned module hidden and direct URL denied |
+| UAT-09 | F | staff_cms_author sign out, session expiry | Protected route redirects; old session denied, no private caching |
+| UAT-10 | F | staff vs donor /staff/login and /donor/login | Cross-account-kind access denied both ways |
+| UAT-11 | F | staff_cms_author /admin/cms/[id] | Draft structured blocks, keyboard reorder, save/version, draft absent from public |
+| UAT-12 | F | staff_cms_reviewer /admin/cms/[id] | Independent review; author cannot approve own content |
+| UAT-13 | F+G | staff_cms_publisher + staff_release_reviewer /admin/cms/releases/[id] | Fingerprint-bound independent release; stale review rejected, approved content only after eligible release |
+| UAT-14 | F+G | staff_release_withdrawer | Withdraw approved fixture; public route/projection removed, audit retained |
+| UAT-15 | F+G | staff_media_manager /admin/media, /upload | Valid synthetic image enters quarantine; invalid type/size denied, no public access |
+| UAT-16 | F+G | staff_media_inspector /api/staff-media/[id], /media/[publication-id] | Approved private preview/eligible derivative only; withdrawn/expired consent denied |
+| UAT-17 | F+G | staff_campaign_author/publisher, staff_release_reviewer /admin/campaigns,/admin/sliders,/admin/campaign-review/[id] | Draft/review/scheduling; manual-first carousel, no online payment |
+| UAT-18 | F | staff_donor_manager /admin/donors | Authorised synthetic register only; unrelated role denied contact fields |
+| UAT-19 | F+G | staff_donation_recorder /admin/donations | Exact amount/splits and pending status; no posting, receipt or provider event; reject invalid totals |
+| UAT-20 | F+G | staff_verified_event_poster and staff_transaction_reader /admin/transactions | Only independently verified synthetic event can post; reader denied; duplicates no extra business effect |
+| UAT-21 | F+G | staff_budget_preparer/reviewer /admin/budgets | Draft and independent exact fingerprint approval; stale/self approval denied |
+| UAT-22 | F+G | staff_expense_requester/reviewer /admin/expenses | Independent decision; no actual payout |
+| UAT-23 | F+G | staff_reconciliation_preparer, staff_ledger_reader, staff_financial_reporter, staff_grant_reader | Allowed registers; balanced exact currency totals; draft reconciliation only; no mixed currency or silent deletion |
+| UAT-24 | F | staff_operations_manager /admin/programmes,/admin/projects,/admin/communities | Only authorized setup; synthetic projects A/B and valid scopes |
+| UAT-25 | F | staff_project_officer, staff_case_intake /admin/activities,/admin/beneficiaries,/admin/enrolments | Project A access, project B rejected; minimum synthetic data |
+| UAT-26 | F | staff_project_assistance, staff_scholarship_reviewer | Assistance/enrolment scope derived by server; independent decision; no cross-project data |
+| UAT-27 | F+G | staff_safeguarding_officer and staff_consent_officer /admin/consents | Guardian/consent evidence policy; withdrawal effective, no public PII |
+| UAT-28 | F | staff_hr_officer, staff_volunteer_manager/reviewer /admin/staff,/admin/departments,/admin/volunteers | Assigned work only; independent approval; no role management bypass |
+| UAT-29 | F+G | staff_partnership_manager, staff_grant_reviewer, staff_partner_publisher /admin/partners,/admin/grant-workflows | Independent grant/partner decisions and reviewed public projection |
+| UAT-30 | F | staff_me_manager, staff_me_recorder/reviewer/reporting /admin/indicators,/admin/observations,/admin/reporting-periods,/admin/analytics | Scoped observations, independent review and period closure; no cross-scope or mixed-unit totals |
+| UAT-31 | F+G | staff_impact_publisher and release reviewer /admin/impact-reports | Small count suppressed; lower-bound distinct count; stale approval denied |
+| UAT-32 | F | staff_enquiry_officer /admin/enquiries | Unassigned summary only; claim before details; other officer denied |
+| UAT-33 | F | staff_subscription_reader, staff_template_author/reviewer /admin/newsletter,/admin/email-templates | Aggregate subscription data, plain text version and independent approval; no opt-in/sending |
+| UAT-34 | F | staff_queue_operator /admin/message-queue | Redacted job status; pending delay/cancel only; uncertain not resent; no provider |
+| UAT-35 | F | staff_notifications /admin/notifications | Own read/mark-read; other recipient denied |
+| UAT-36 | F | donor A/B /donor/login,/donor/mfa,/donor/link | TOTP required, no email-only claim, unlinked gate and signup disabled |
+| UAT-37 | F | staff_donor_link_requester/reviewer /admin/donor-links | Correct verified exact identity, independent fingerprint review; reject self/stale/mismatch |
+| UAT-38 | F | linked donor A /donor | Own dashboard/profile only; currency separated, pending excluded, other donor absent |
+| UAT-39 | F+G | donor A/B /api/donor/receipt/[id] | Owned confirmed nonvoided text record attachment; same generic denial for missing/cross-owner/voided; not official PDF |
+| UAT-40 | F | donor /donor | Update own display/phone/privacy preferences, email read-only; own notifications; signout revocation |
+| UAT-41 | H | public/login routes 320px, desktop, 200% zoom, keyboard and screen reader | No lost content; visible focus, skip link, meaningful headings/labels, status/error messages |
+| UAT-42 | F | admin/donor/CMS/carousel/tables/charts | Keyboard and screen reader navigation, focus/order, accessible errors/reduced motion and theme; log manual failures |
+| UAT-43 | H+F | approved representative preview performance | Document region, device, load, sample, errors; measure lab p95 separately from field Core Web Vitals; no unauthorized load |
+| UAT-44 | F | session suspension and role revoke | Owner controlled operation, stale token denied; audit retained |
+| UAT-45 | H+F | final data/queue/payment snapshot and cleanup | No unexpected integration/feature flags, live charges/sends or remaining active test sessions; reconcile fixture manifest |
+
+## Result record
+Use private evidence store; GitHub records only synthetic alias and redacted aggregates. For each case: ID, date/time UTC/EAT, tester alias/role, environment/runtime SHA, fixture run label, precondition, actual outcome, status PASS/FAIL/BLOCKED/NOT RUN, redacted evidence location, issue, retest, cleanup outcome and reviewer signoff. A result of BLOCKED is not failure of application behaviour. Separate local evidence from hosted. Final UAT requires all applicable cases passed or expressly documented exclusions with owner and independent reviewer; production remains separately approved.
+
+## Evidence references
+[Training manual](user-training-manual.md), [administrator handbook](administrator-handbook.md), [readiness register](readiness-register.md), [F011 acceptance](../deployment/frontend-f011-acceptance.md), [CI #34](https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176259782), [handoff](../handoff/HANDOFF.md). Relevant local regressions: frontend/tests/local_auth_mfa.mjs; frontend/tests/local_accessibility_audit.py; supabase/tests/manual/F002_staff_session_verify.sql through F010_session_link_verify.sql; supabase/tests/http/015_gateway_smoke.py.
