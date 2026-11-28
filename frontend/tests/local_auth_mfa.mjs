@@ -193,6 +193,9 @@ const cloned=await cmsCall(st,'draft_detail',{id:restored});
 assert.equal(cloned.revision.version_no,2);
 assert.equal(cloned.revision.status,'draft');
 assert.equal((await gateway(publicPage,null,null,200)).data.title,save.title);
+await cmsCall(releaseReviewer,'withdraw_review',{id:review},403);
+await cmsCall(reviewWithdrawer,'withdraw_review',{id:review});
+await hidden();
 await cmsCall(st,'save_draft',{id:restored,expected_updated_at:cloned.revision.updated_at,title:'Synthetic UAT03 second version',blocks:[{position:0,kind:'text',body:'Synthetic second version'}]});
 await cmsCall(st,'submit_draft',{id:restored});
 await cmsCall(editor,'review_draft',{id:restored,decision:'approved'});
@@ -205,9 +208,6 @@ assert.notEqual(secondMaterial.expected_fingerprint,material.expected_fingerprin
 const secondReview=uuidCheck((await cmsCall(releaseReviewer,'review_release',{id:second,kind:'content',expected_fingerprint:secondMaterial.expected_fingerprint})).id);
 assert.equal((await gateway(publicPage,null,null,200)).data.title,'Synthetic UAT03 second version');
 await cmsCall(st,'withdraw_content',{id:second},403);
-await cmsCall(releaseReviewer,'withdraw_review',{id:secondReview},403);
-await cmsCall(reviewWithdrawer,'withdraw_review',{id:secondReview});
-await hidden();
 await cmsCall(publisher,'withdraw_content',{id:second});
 await hidden();
 // Verify attribution, retained revisions/releases, withdrawal and immutable audit evidence.
@@ -217,7 +217,7 @@ sql(`do $uat$
 begin
  if not exists(select 1 from cms.revisions where id='${rev}' and entry_id='${entry}' and status='approved' and author_id='${staff.user.id}' and reviewer_id<>author_id) then raise exception 'Editorial history missing';end if;
  if not exists(select 1 from cms.releases where id='${second}' and withdrawn_at is not null) then raise exception 'Withdrawal history missing';end if;
- if not exists(select 1 from api.release_reviews where id='${secondReview}' and withdrawn_at is not null and withdrawn_by='${cmsExtra[1].fixture.user.id}') then raise exception 'Review withdrawal missing';end if;
+ if not exists(select 1 from api.release_reviews where id='${review}' and withdrawn_at is not null and withdrawn_by='${cmsExtra[1].fixture.user.id}') then raise exception 'Review withdrawal missing';end if;
  if not exists(select 1 from audit.data_access_logs where resource_id='${rev}' and actor_id='${staff.user.id}') or not exists(select 1 from audit.data_access_logs where resource_id='${release}' and actor_id='${cmsExtra[0].fixture.user.id}') then raise exception 'Read audit missing';end if;
  if not exists(select 1 from audit.activity_logs where entity_id='${second}' and entity_schema='cms' and entity_table='releases' and action='cms.update' and changes->>'withdrawn'='true') then raise exception 'Withdrawal audit missing';end if;
  begin
