@@ -102,3 +102,6 @@ CI #65 (46182993244), exact head 5906784fa4267a97ba5ee69e60340bb56c7f2cc3, front
 
 ## UAT-06 local analytics and communications checkpoint
 Local gateway regression extends analytics and communications cases using frontend/tests/local_analytics_uat.mjs, 16 disposable identities and two UAT05 scopes. Historical service sources and trusted intake/subscription/notification/expired lease states seeded locally; actual approvals, projections, recovery and restrictions via gateway. No public intake activation, real token delivery, provider callback or external send. CI pending; hosted cases NOT RUN/BLOCKED.
+
+## UAT-06 correction checkpoint
+Run #72 analytics gateway checks passed; communications fixture SQL failed before remaining communications checks. Test-only corrections and safe diagnostics committed; replacement exact-head CI pending. Hosted cases remain NOT RUN/BLOCKED; no external sends or payment activity.
