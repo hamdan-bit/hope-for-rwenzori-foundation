@@ -1,6 +1,7 @@
 // Local-only API and genuine Supabase TOTP smoke test. All accounts are synthetic
 // and discarded with the CI stack. Never use hosted URLs or log keys/tokens.
 import assert from 'node:assert/strict';
+import {verifyFinance} from './local_finance_uat.mjs';
 import {execFileSync} from 'node:child_process';
 import {randomBytes,createHmac} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
@@ -47,7 +48,7 @@ async function gateway(path,token,body,expected){
  return await res.json();
 }
 async function fixture(kind,role='staff_cms_author'){
- assert.ok(['staff_cms_author','staff_cms_reviewer','staff_cms_publisher','staff_donor_link_requester','staff_donor_link_reviewer','staff_release_reviewer','staff_release_withdrawer'].includes(role),'Approved test role');
+ assert.ok(['staff_cms_author','staff_cms_reviewer','staff_cms_publisher','staff_donor_link_requester','staff_donor_link_reviewer','staff_release_reviewer','staff_release_withdrawer','staff_donation_recorder','staff_transaction_reader','staff_verified_event_poster','staff_budget_preparer','staff_budget_reviewer','staff_expense_requester','staff_expense_reviewer','staff_financial_reporter','staff_reconciliation_preparer','staff_ledger_reader'].includes(role),'Approved test role');
  const email='f011-'+kind+'-'+randomBytes(6).toString('hex')+'@example.invalid';
  const password='Test-'+randomBytes(24).toString('hex');
  const {user}=checked(await admin.auth.admin.createUser({email,password,email_confirm:true}),kind+' local provisioning');
@@ -240,4 +241,5 @@ for(const entry of cohort){
 }
 assert.equal(cohort.length,6);
 console.log('HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass');
+await verifyFinance({fixture,verifyMfa,gateway,sql,checked,base});
 console.log('PASS signed-out session denial; local synthetic accounts discarded at stack cleanup');
