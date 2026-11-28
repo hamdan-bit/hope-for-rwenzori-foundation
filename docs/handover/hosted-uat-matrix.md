@@ -40,27 +40,27 @@ All cases initially NOT RUN for hosted environment. Local evidence is a referenc
 | UAT-14 | F+G | staff_release_withdrawer | Withdraw approved fixture; public route/projection removed, audit retained |
 | UAT-15 | F+G | staff_media_manager /admin/media, /upload | Valid synthetic image enters quarantine; invalid type/size denied, no public access |
 | UAT-16 | F+G | staff_media_inspector /api/staff-media/[id], /media/[publication-id] | Approved private preview/eligible derivative only; withdrawn/expired consent denied |
-| UAT-17 | F+G | staff_campaign_author/publisher, staff_release_reviewer /admin/campaigns,/admin/sliders,/admin/campaign-review/[id] | Draft/review/scheduling; manual-first carousel, no online payment |
+| UAT-17 | F+G | staff_campaign_author, staff_campaign_publisher, staff_release_reviewer /admin/campaigns,/admin/sliders,/admin/campaign-review/[id] | Draft/review/scheduling; manual-first carousel, no online payment |
 | UAT-18 | F | staff_donor_manager /admin/donors | Authorised synthetic register only; unrelated role denied contact fields |
 | UAT-19 | F+G | staff_donation_recorder /admin/donations | Exact amount/splits and pending status; no posting, receipt or provider event; reject invalid totals |
 | UAT-20 | F+G | staff_verified_event_poster and staff_transaction_reader /admin/transactions | Only independently verified synthetic event can post; reader denied; duplicates no extra business effect |
-| UAT-21 | F+G | staff_budget_preparer/reviewer /admin/budgets | Draft and independent exact fingerprint approval; stale/self approval denied |
-| UAT-22 | F+G | staff_expense_requester/reviewer /admin/expenses | Independent decision; no actual payout |
+| UAT-21 | F+G | staff_budget_preparer, staff_budget_reviewer /admin/budgets | Draft and independent exact fingerprint approval; stale/self approval denied |
+| UAT-22 | F+G | staff_expense_requester, staff_expense_reviewer /admin/expenses | Independent decision; no actual payout |
 | UAT-23 | F+G | staff_reconciliation_preparer, staff_ledger_reader, staff_financial_reporter, staff_grant_reader | Allowed registers; balanced exact currency totals; draft reconciliation only; no mixed currency or silent deletion |
 | UAT-24 | F | staff_operations_manager /admin/programmes,/admin/projects,/admin/communities | Only authorized setup; synthetic projects A/B and valid scopes |
 | UAT-25 | F | staff_project_officer, staff_case_intake /admin/activities,/admin/beneficiaries,/admin/enrolments | Project A access, project B rejected; minimum synthetic data |
 | UAT-26 | F | staff_project_assistance, staff_scholarship_reviewer | Assistance/enrolment scope derived by server; independent decision; no cross-project data |
 | UAT-27 | F+G | staff_safeguarding_officer and staff_consent_officer /admin/consents | Guardian/consent evidence policy; withdrawal effective, no public PII |
-| UAT-28 | F | staff_hr_officer, staff_volunteer_manager/reviewer /admin/staff,/admin/departments,/admin/volunteers | Assigned work only; independent approval; no role management bypass |
+| UAT-28 | F | staff_hr_officer, staff_volunteer_manager, staff_volunteer_reviewer /admin/staff,/admin/departments,/admin/volunteers | Assigned work only; independent approval; no role management bypass |
 | UAT-29 | F+G | staff_partnership_manager, staff_grant_reviewer, staff_partner_publisher /admin/partners,/admin/grant-workflows | Independent grant/partner decisions and reviewed public projection |
-| UAT-30 | F | staff_me_manager, staff_me_recorder/reviewer/reporting /admin/indicators,/admin/observations,/admin/reporting-periods,/admin/analytics | Scoped observations, independent review and period closure; no cross-scope or mixed-unit totals |
-| UAT-31 | F+G | staff_impact_publisher and release reviewer /admin/impact-reports | Small count suppressed; lower-bound distinct count; stale approval denied |
+| UAT-30 | F | staff_me_manager, staff_me_recorder, staff_me_reviewer, staff_me_reporter /admin/indicators,/admin/observations,/admin/reporting-periods,/admin/analytics | Scoped observations, independent review and period closure; no cross-scope or mixed-unit totals |
+| UAT-31 | F+G | staff_impact_publisher, staff_release_reviewer /admin/impact-reports | Small count suppressed; lower-bound distinct count; stale approval denied |
 | UAT-32 | F | staff_enquiry_officer /admin/enquiries | Unassigned summary only; claim before details; other officer denied |
-| UAT-33 | F | staff_subscription_reader, staff_template_author/reviewer /admin/newsletter,/admin/email-templates | Aggregate subscription data, plain text version and independent approval; no opt-in/sending |
+| UAT-33 | F | staff_subscription_reader, staff_template_author, staff_template_reviewer /admin/newsletter,/admin/email-templates | Aggregate subscription data, plain text version and independent approval; no opt-in/sending |
 | UAT-34 | F | staff_queue_operator /admin/message-queue | Redacted job status; pending delay/cancel only; uncertain not resent; no provider |
 | UAT-35 | F | staff_notifications /admin/notifications | Own read/mark-read; other recipient denied |
 | UAT-36 | F | donor A/B /donor/login,/donor/mfa,/donor/link | TOTP required, no email-only claim, unlinked gate and signup disabled |
-| UAT-37 | F | staff_donor_link_requester/reviewer /admin/donor-links | Correct verified exact identity, independent fingerprint review; reject self/stale/mismatch |
+| UAT-37 | F | staff_donor_link_requester, staff_donor_link_reviewer /admin/donor-links | Correct verified exact identity, independent fingerprint review; reject self/stale/mismatch |
 | UAT-38 | F | linked donor A /donor | Own dashboard/profile only; currency separated, pending excluded, other donor absent |
 | UAT-39 | F+G | donor A/B /api/donor/receipt/[id] | Owned confirmed nonvoided text record attachment; same generic denial for missing/cross-owner/voided; not official PDF |
 | UAT-40 | F | donor /donor | Update own display/phone/privacy preferences, email read-only; own notifications; signout revocation |
