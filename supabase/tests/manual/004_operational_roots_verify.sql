@@ -1,4 +1,10 @@
--- M004 read-only verification. Run separately after migration succeeds.
+-- Cumulative verification after M008, M012b and M015a superseded M004 deferred guards.
+-- Fail explicitly on a false assertion, including in psql acceptance runners.
+begin;
+do $t$
+declare result record;
+begin
+ for result in
 with expected(schema_name,table_name) as (
  values ('operations','programmes'),('operations','projects'),
  ('people','departments'),('partnerships','organisations'),('partnerships','grants')
@@ -28,6 +34,29 @@ union all select 'Required foreign key relationships',not exists (
  ))
 union all select 'Project and grant date checks',count(*)=2 from pg_constraint k join target x on x.oid=k.conrelid
  where k.conname in ('projects_date_order','grants_date_order') and k.contype='c' and k.convalidated
-union all select 'Three deferred safety guards',count(*)=3 from pg_constraint k join target x on x.oid=k.conrelid
- where k.conname in ('departments_hierarchy_deferred','organisations_logo_deferred','organisations_publication_deferred') and k.contype='c' and k.convalidated
-union all select 'No allow policies yet',not exists(select 1 from pg_policy p join target x on x.oid=p.polrelid);
+union all select 'Current department hierarchy guard',exists (
+ select 1 from pg_trigger t where t.tgrelid='people.departments'::regclass
+ and t.tgname='b_hierarchy' and t.tgfoid='people.guard_hierarchy()'::regprocedure
+ and t.tgenabled in ('O','A') and not t.tgisinternal)
+union all select 'Current partner logo rights guard',exists (
+ select 1 from pg_trigger t where t.tgrelid='partnerships.organisations'::regclass
+ and t.tgname='guard_partner_logo' and t.tgfoid='media.guard_partner_logo()'::regprocedure
+ and t.tgenabled in ('O','A') and not t.tgisinternal)
+union all select 'No allow policies yet',not exists(select 1 from pg_policy p join target x on x.oid=p.polrelid)
+ loop
+  if result.passed is distinct from true then raise exception 'Operational roots verification failed: %',result.test; end if;
+ end loop;
+end $t$;
+do $t$
+declare d uuid; c uuid; org uuid; blocked boolean;
+begin
+ insert into people.departments(code,name) values('f011root','Synthetic department') returning id into d;
+ insert into people.departments(code,name,parent_id) values('f011child','Synthetic child',d) returning id into c;
+ blocked:=false; begin update people.departments set parent_id=c where id=d; exception when check_violation then blocked:=true; end;
+ if not blocked then raise exception 'Department cycle not rejected'; end if;
+ insert into partnerships.organisations(name,kind,is_public) values('F011 synthetic unreviewed partner','test',true) returning id into org;
+ if exists(select 1 from jsonb_array_elements(api.public_read('partners')->'data') j where j->>'name'='F011 synthetic unreviewed partner') then raise exception 'Unreviewed partner exposed'; end if;
+ blocked:=false; begin update partnerships.organisations set logo_asset_id=gen_random_uuid() where id=org; exception when check_violation then blocked:=true; end;
+ if not blocked then raise exception 'Unapproved logo not rejected by rights gate'; end if;
+end $t$;
+rollback;
