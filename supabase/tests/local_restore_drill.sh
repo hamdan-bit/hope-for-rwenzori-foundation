@@ -33,7 +33,7 @@ created=1
 # pg_cron is primary-database-only. Exclude its extension metadata from
 # this alternate-database application recovery drill; retain all application ACLs.
 docker exec -i "$container" pg_restore --list < "$tmp/backup.dump" > "$tmp/full.list"
-awk '/ EXTENSION - pg_cron([[:space:]]|$)/ || / COMMENT - EXTENSION pg_cron([[:space:]]|$)/ { print ";" $0; next } { print }' "$tmp/full.list" > "$tmp/restore.list"
+awk '/ EXTENSION - pg_cron([[:space:]]|$)/ || / COMMENT - EXTENSION pg_cron([[:space:]]|$)/ || / ACL - cron([[:space:]]|$)/ || / COMMENT - SCHEMA cron([[:space:]]|$)/ || / ACL - SCHEMA cron([[:space:]]|$)/ { print ";" $0; next } { print }' "$tmp/full.list" > "$tmp/restore.list"
 grep -q '^;.* EXTENSION - pg_cron' "$tmp/restore.list"
 echo "Application recovery scope: cron schema and extension excluded"
 docker cp "$tmp/backup.dump" "$container:$archive"
@@ -49,10 +49,17 @@ where c.relkind in ('r','p') and n.nspname in
 select count(*) from supabase_migrations.schema_migrations;
 select label from config.lookup_values where namespace='f011_restore_probe' and code='synthetic';
 select count(*) from fundraising.donations;
+select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+where c.relkind in ('r','p') and n.nspname in
+('iam','config','audit','media','cms','fundraising','finance','operations',
+ 'beneficiary','people','partnerships','analytics','communications','api')
+and (has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+or has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+or has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'));
 SQL
 }
 expected="$(signature postgres)"
 actual="$(signature "$restore_db")"
 [[ "$actual" == "$expected" ]] || { echo "Restored signature mismatch"; exit 1; }
-[[ "$actual" == $'109:109\n42\nSynthetic restore marker\n0' ]] || { echo "Unexpected restore baseline"; exit 1; }
-echo "HFRF_RESTORE PASS local application logical restore (scheduler excluded), schema/RLS counts, migration ledger, synthetic marker and empty donation baseline"
+[[ "$actual" == $'109:109\n42\nSynthetic restore marker\n0\n0' ]] || { echo "Unexpected restore baseline"; exit 1; }
+echo "HFRF_RESTORE PASS local application logical restore (scheduler excluded), schema/RLS/grant checks, migration ledger, synthetic marker and empty donation baseline"
