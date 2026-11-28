@@ -8,8 +8,8 @@ container=supabase_db_hfrf-mis
 docker inspect -f '{{.State.Running}}' "$container" | grep -qx true
 restore_db="hfrf_restore_$$"
 tmp="$(mktemp -d)"
-archive="/tmp/hfrf-restore-archive-$"
-list="/tmp/hfrf-restore-list-$"
+archive="/tmp/hfrf-restore-archive-${BASHPID}"
+list="/tmp/hfrf-restore-list-${BASHPID}"
 created=0
 marker=0
 db() { docker exec -i "$container" psql -X -U postgres -d "$1" -v ON_ERROR_STOP=1 -At; }
@@ -35,16 +35,7 @@ created=1
 docker exec -i "$container" pg_restore --list < "$tmp/backup.dump" > "$tmp/full.list"
 # Filter exact scheduler namespace metadata as well as the extension itself.
 # pg_dump can retain ACL entries for extension-owned objects even with -N cron.
-awk '
-  /^[0-9]+;/ && (
-    / EXTENSION - pg_cron([[:space:]]|$)/ ||
-    / COMMENT - EXTENSION pg_cron([[:space:]]|$)/ ||
-    / (ACL|COMMENT|SECURITY LABEL|DEFAULT ACL) cron[[:space:]]/ ||
-    / (ACL|COMMENT|SECURITY LABEL) - (SCHEMA )?cron([[:space:]]|$)/ ||
-    / SCHEMA - cron([[:space:]]|$)/
-  ) { print ";" $0; next }
-  { print }
-' "$tmp/full.list" > "$tmp/restore.list"
+awk '/^[0-9]+;/ && (/ EXTENSION - pg_cron([[:space:]]|$)/ || / COMMENT - EXTENSION pg_cron([[:space:]]|$)/ || / (ACL|COMMENT|SECURITY LABEL|DEFAULT ACL) cron[[:space:]]/ || / (ACL|COMMENT|SECURITY LABEL) - (SCHEMA )?cron([[:space:]]|$)/ || / SCHEMA - cron([[:space:]]|$)/) { print ";" $0; next } { print }' "$tmp/full.list" > "$tmp/restore.list"
 # Check remaining ACLs do not target the omitted scheduler namespace.
 if grep -E '^[0-9]+;.* (ACL|COMMENT|SECURITY LABEL|DEFAULT ACL) cron[[:space:]]' "$tmp/restore.list"; then
   echo "Unexpected scheduler metadata retained"; exit 1
