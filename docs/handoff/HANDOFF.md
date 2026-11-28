@@ -2,14 +2,14 @@
 Updated: 28 November 2026, Africa/Kampala. Read AGENTS.md and DECISIONS.md first. Keep this file under 200 lines.
 
 ## Current goal
-Finish UAT-02 six-account staff/donor Auth verification in disposable CI, then perform authorized hosted browser UAT when access is available, without changing production or activating payments.
+Continue UAT-03 CMS/publication workflow verification while hosted UAT-02 remains blocked by authorized browser access; preserve production and disabled payments.
 
 ## Current repository and deployment
 - Repo: https://github.com/hamdan-bit/hope-for-rwenzori-foundation; develop is integration branch; main remains 55799a12e47bbf86a57b03fe27d90ddb77f62e13.
 - F011 PR #1 merged d1b13a97a43dc3c820c07de8f911cad135a72e02; CI #28 46174442615 passed.
 - F012 PR #2 merged 42fcf83383c306a587baeae4fe15bb588cd06ee8 into develop after exact head ea8006290c73100fc4da7a46f944932531489da5 passed CI #34. Feature branch f012-operational-handover is historical, not new work base.
 - F012 runtime preview READY: https://hfrf-mis-9hyowytmp-dbr-systems.vercel.app/ ; deployment dpl_9NtTvTdsQk35zuL941Yp5GusdtW3, commit 42fcf83383c306a587baeae4fe15bb588cd06ee8, target null, SSO protected, alias hfrf-mis-dev-git-develop-dbr-systems.vercel.app. Team dbr-systems, project prj_mm3QleMzCWkJfHbev07s0Ve4hOyx.
-- After merge, only docs were edited/added (handoff and readiness register); pre-UAT develop head 5e0e267b96131ab438c91dc8a9868875b19cd5e1. UAT-01 docs branch uat-hosted-readiness; verify PR and exact head CI before integration. Do not confuse doc SHA with tested runtime SHA.
+- UAT-01/02 PR #3 merged e98b2db8713da30bc03fb7de01a11d20fa1cc0ca into develop after CI #44 passed exact head f4d736c51a4fc4132a612f6b0fcd317836c6ee4f. Only tests/docs changed since F012; no runtime redeployment needed. Branch uat-hosted-readiness is historical. Verify current develop head including later report-only commits.
 - Supabase ref svcyongnjgfzvgygsuhv, hfrf-mis-dev, eu-west-1, PostgreSQL 17.12; gateway https://svcyongnjgfzvgygsuhv.supabase.co/functions/v1/hfrf-service. Edge v12 last documented deployed source; recheck version if relevant.
 
 ## Completed and verified
@@ -43,10 +43,12 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 
 ## UAT-02 checkpoint
 - Owner approved six temporary synthetic accounts and controlled fixture cleanup. No repeat approval needed for this cohort. Protected hosted browser access remains unavailable; do not circumvent administrator restriction. Hosted counts auth.users, iam.profiles, fundraising.donors/donations/donor_link_reviews, config.feature_flags/integration_settings, communications.message_jobs and fundraising.payment_attempts all zero; no hosted writes.
-- frontend/tests/local_auth_mfa.mjs expanded at 7cefa44387f947894ba0926ff125c4f6c994a8b9: 5 exact staff roles + donor, actual local password/TOTP, AAL1 denial, permissions, cross-role denial, independent gateway donor-link proposal/review with stale fingerprint rejection, ready dashboard and all-six revocation. Replaces direct synthetic linkage shortcut. CI pending; no new runtime changes.
+- frontend/tests/local_auth_mfa.mjs expanded at 7cefa44387f947894ba0926ff125c4f6c994a8b9: 5 exact staff roles + donor, actual local password/TOTP, AAL1 denial, permissions, cross-role denial, independent gateway donor-link proposal/review with stale fingerprint rejection, ready dashboard and all-six revocation. Replaces direct synthetic linkage shortcut. CI #44 verified; no new runtime changes.
+
+- Final CI #44 (46177922198): frontend 141080896070 and database 141080895717 both successful. Log HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass. Verified unauthorized proposal/decision, stale fingerprint and cross-role denial, linked dashboard; local stack cleanup success. 16 Node/16 accessibility cases, 45 manual suites + one platform-only skip, 2/2 contention and scoped restore passed. 50 requests/4 workers: p50 73.8, p95 102.7, p99/max 116.2 ms. Fresh hosted counts all zero including recurring plans; Vercel READY at F012 runtime SHA. No hosted UAT acceptance.
 
 ## In progress / unfinished
-- No known failing test in #34. Development implementation is accepted; production operational release gates are open.
+- No known failing test in #44. Development implementation is accepted; production operational release gates are open.
 - Authorised protected hosted browser/Auth: synthetic staff and donor end-to-end tests, positive receipt/media paths, all module read/write/role/ownership and independent review actions, full negative matrix; use approved fixtures, not real personal data.
 - Full WCAG 2.2 AA manual audit (keyboard, screen reader, zoom, charts/errors, actual CMS content, authenticated workspaces), physical mobile, field Core Web Vitals and representative approved load/finance/worker races.
 - Actual staff training delivery, signed private training/access registers, named custodians, approved role/retention/safeguarding and incident policy. Monitoring alert recipient/channel, synthetic alert test, real uptime/retention not configured.
@@ -63,7 +65,7 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 - Node20-based pinned GitHub actions emitted deprecation warnings earlier; update only reviewed pins in a separate task. Empty dev unused indexes intentionally retained. No approved branding/content migration yet. Public repo: no secrets or real records.
 
 ## Exact next steps
-1. Read the three handoff files and UAT matrix/inventory. PR #3 branch uat-hosted-readiness now includes UAT-02 expanded local test. Verify latest exact head CI; look for HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass; fix actual failures without weakening controls. Merge to develop only if both jobs green. No runtime deployment needed for tests/docs.
+1. Read three handoff files and UAT matrix/inventory on develop; verify PR #3 merge, #44 green and runtime preview unchanged. UAT-02 local is accepted; do not rerun completed work solely to repeat evidence. Next proposed checkpoint UAT-03: inspect existing CMS SQL tests and extend disposable real Auth/HTTP tests for draft, independent review, publication fingerprint, stale rejection and public visibility using approved synthetic fixtures and role separation. Do not claim hosted UAT. Keep six-account hosted approval bounded; any additional roles or persistent hosted publication need separate authorization.
 2. Owner already approved initial six identities and controlled cleanup. Obtain authorized operator access to existing protected preview; verify fixture retention/cleanup before provisioning. Do not ask for secrets in chat or bypass protection. Confirm hosted fixture retention/cleanup before provisioning; use disposable local if unsafe. No email, signup or provider activation.
 3. Run H cases first (anonymous protected preview checks UAT-01–05, 41), then F cases in approved batches. Record PASS/FAIL/BLOCKED/NOT RUN, actual evidence and cleanup. Expand to subsequent roles and donor B/two projects only within approved scope; no self-approval. G cases require separate approved gated workflow; default denial can be tested without activation.
 4. Execute manual accessibility and representative performance tests on authorized preview; report scope and failures, no production load. Prepare private training/access signoff, monitoring alerts and recovery plan; hosted backup/restore requires separate authorization.
