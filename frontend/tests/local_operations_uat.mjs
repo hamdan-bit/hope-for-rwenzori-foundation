@@ -180,4 +180,5 @@ export async function verifyOperations({fixture,verifyMfa,gateway,sql,checked,ba
  }
  assert.equal(accounts.length,16);
  console.log('HFRF_UAT05_LOCAL operations=pass scope=pass intake=pass assistance=pass scholarship=pass consent=pass hr=pass volunteer=pass grant=pass partner=pass confidentiality=pass audit=pass operations_sessions_revoked=16');
+ return {pa,pb,sa,sb};
 }
