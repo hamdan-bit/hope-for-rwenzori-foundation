@@ -19,6 +19,7 @@ Hope for Rwenzori Foundation Management Information System: public CMS website, 
 ## Repository map
 - docs/handoff/{AGENTS,DECISIONS,HANDOFF}.md: persistent AI context; update after every task.
 - docs/handover/{README,administrator-handbook,deployment-runbook,monitoring-runbook,disaster-recovery,user-training-manual,readiness-register}.md: operational handover.
+- docs/handover/hosted-uat-matrix.md: 45 hosted acceptance cases, fixture/cleanup gates; uat-role-inventory.md: 47 verified role templates, not real assignments. Never mark unexecuted UAT as passed; obtain explicit synthetic fixture and protected-access approval, preserve audit/ledger retention.
 - docs/deployment/final-backend-acceptance-report.md: M001–M016 history; frontend-f001-acceptance.md through frontend-f011-acceptance.md: milestone evidence (old pending claims superseded by later tests). local-backend.md is historical setup guidance.
 - frontend/package.json, package-lock.json, tsconfig.json, next.config.ts, postcss.config.mjs: toolchain, exact deps, headers and build config. frontend/.env.example: config names.
 - frontend/app/layout.tsx, globals.css, robots.ts, not-found.tsx: shell, design tokens, skip link, noindex and fallback.
