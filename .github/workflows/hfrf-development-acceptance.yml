@@ -45,3 +45,18 @@ jobs:
       - run: node --experimental-strip-types --test tests/*.test.mjs
       - run: npm run typecheck
       - run: npm run build
+      - name: Install pinned browser test runner
+        run: |
+          python3 -m pip install playwright==1.57.0
+          python3 -m playwright install --with-deps chromium
+      - name: Local browser smoke with offline backend
+        run: |
+          set -euo pipefail
+          npm run start -- --hostname 127.0.0.1 --port 3000 >/tmp/hfrf-next.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -sS -o /dev/null http://127.0.0.1:3000/api/health; then break; fi
+            sleep 1
+          done
+          python3 tests/local_browser_smoke.py
