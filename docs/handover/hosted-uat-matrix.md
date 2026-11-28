@@ -105,3 +105,6 @@ Local gateway regression extends analytics and communications cases using fronte
 
 ## UAT-06 correction checkpoint
 Run #72 analytics gateway checks passed; communications fixture SQL failed before remaining communications checks. Test-only corrections and safe diagnostics committed; replacement exact-head CI pending. Hosted cases remain NOT RUN/BLOCKED; no external sends or payment activity.
+
+## UAT-06 second correction checkpoint
+Run #79 passed analytics, enquiry, subscription and notifications but failed premature second template approval. Existing unique enabled-key constraint retained, test corrected to expect denial before prior-version retirement. Queue checks and full local acceptance still pending replacement CI; hosted cases remain NOT RUN/BLOCKED, no external delivery or payments.
