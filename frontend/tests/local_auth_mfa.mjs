@@ -15,7 +15,15 @@ assert.equal(local.API_URL,base,'Expected local API');
 assert.ok(local.ANON_KEY&&local.SERVICE_ROLE_KEY,'Local test keys required');
 const options={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}};
 const admin=createClient(base,local.SERVICE_ROLE_KEY,options);
-const checked=(r,label)=>{assert.equal(Boolean(r.error),false,label);return r.data};
+const checked=(r,label)=>{
+ if(r.error){
+  // Report only bounded machine-readable status/code, never session data.
+  const code=typeof r.error.code==='string'&&/^[a-z0-9_]{1,80}$/.test(r.error.code)?r.error.code:'unknown';
+  const status=Number.isInteger(r.error.status)?r.error.status:'unknown';
+  throw new Error(label+' failed: status='+status+' code='+code);
+ }
+ return r.data;
+};
 function sql(statement){
  const env={...process.env,PGHOST:'127.0.0.1',PGPORT:'54322',PGUSER:'postgres',PGDATABASE:'postgres',PGPASSWORD:'postgres'};
  for(const k of ['PGURL','DATABASE_URL','PGSERVICE','PGSERVICEFILE','PGOPTIONS'])delete env[k];
@@ -60,6 +68,7 @@ await gateway('/admin',null,{action:'my_notifications',args:{}},401);
 const staff=await fixture('staff');
 assert.equal((await gateway('/session',staff.token,{},200)).data.status,'mfa_required');
 await gateway('/admin',staff.token,{action:'my_notifications',args:{}},403);
+console.log('PASS staff password and AAL1 restrictions');
 const st=await verifyMfa(staff);
 const session=(await gateway('/session',st,{},200)).data;
 assert.equal(session.status,'ready');
