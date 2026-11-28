@@ -2,7 +2,7 @@
 Updated: 28 November 2026, Africa/Kampala. Read AGENTS.md and DECISIONS.md first. Keep this file under 200 lines.
 
 ## Current goal
-Execute the prepared 45-case hosted UAT matrix after authorized preview access and explicit synthetic fixture/cleanup approval, without changing production or activating payments.
+Finish UAT-02 six-account staff/donor Auth verification in disposable CI, then perform authorized hosted browser UAT when access is available, without changing production or activating payments.
 
 ## Current repository and deployment
 - Repo: https://github.com/hamdan-bit/hope-for-rwenzori-foundation; develop is integration branch; main remains 55799a12e47bbf86a57b03fe27d90ddb77f62e13.
@@ -39,7 +39,11 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 - docs/handover/hosted-uat-matrix.md: 45 uniquely numbered hosted cases, proposed initial six synthetic accounts, explicit access/fixture/gated workflow requirements, result record and cleanup plan.
 - docs/handover/uat-role-inventory.md: 47 exact role-permission mappings read from hosted iam.roles/iam.role_permissions/iam.permissions; 41 global, 6 project, all MFA. Verified all 47 role names referenced in the matrix and zero unknown codes.
 - Fresh hosted aggregate at 18:44:20 UTC: 109/109 RLS, 42 migrations, zero direct grants, flags/integrations, queue/expired leases, attempts/recurring plans. Maintenance age 20 seconds. auth.users, iam.profiles, fundraising.donors, fundraising.donations, storage.objects all zero. Vercel exact runtime preview READY; no hosted mutations or browser tests performed.
-- Hosted cases NOT RUN. Initial cohort remains a proposal, not provisioned. Require owner-approved temporary synthetic accounts/fixture scope and cleanup plan plus authorized protected access; do not use public signup or invite emails. If no safe cleanup, use disposable local only.
+- Hosted cases NOT RUN. Initial cohort and controlled cleanup now owner-approved, not provisioned hosted. Require authorized protected access and safe retention/cleanup; do not use public signup or invite emails. If no safe cleanup, use disposable local only.
+
+## UAT-02 checkpoint
+- Owner approved six temporary synthetic accounts and controlled fixture cleanup. No repeat approval needed for this cohort. Protected hosted browser access remains unavailable; do not circumvent administrator restriction. Hosted counts auth.users, iam.profiles, fundraising.donors/donations/donor_link_reviews, config.feature_flags/integration_settings, communications.message_jobs and fundraising.payment_attempts all zero; no hosted writes.
+- frontend/tests/local_auth_mfa.mjs expanded at 7cefa44387f947894ba0926ff125c4f6c994a8b9: 5 exact staff roles + donor, actual local password/TOTP, AAL1 denial, permissions, cross-role denial, independent gateway donor-link proposal/review with stale fingerprint rejection, ready dashboard and all-six revocation. Replaces direct synthetic linkage shortcut. CI pending; no new runtime changes.
 
 ## In progress / unfinished
 - No known failing test in #34. Development implementation is accepted; production operational release gates are open.
@@ -59,8 +63,8 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 - Node20-based pinned GitHub actions emitted deprecation warnings earlier; update only reviewed pins in a separate task. Empty dev unused indexes intentionally retained. No approved branding/content migration yet. Public repo: no secrets or real records.
 
 ## Exact next steps
-1. Read the three handoff files and docs/handover/hosted-uat-matrix.md plus uat-role-inventory.md. Verify UAT-01 PR and CI exact head, main and preview; merge docs-only changes to develop only when green. No new deployment required if runtime unchanged.
-2. Obtain owner approval for initial six synthetic identities (CMS author/reviewer/publisher, donor link requester/reviewer, donor A), temporary fixture/cleanup scope, and authorized access to existing protected preview. Do not ask for secrets in chat or bypass protection. Confirm hosted fixture retention/cleanup before provisioning; use disposable local if unsafe. No email, signup or provider activation.
+1. Read the three handoff files and UAT matrix/inventory. PR #3 branch uat-hosted-readiness now includes UAT-02 expanded local test. Verify latest exact head CI; look for HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 independent_link=pass; fix actual failures without weakening controls. Merge to develop only if both jobs green. No runtime deployment needed for tests/docs.
+2. Owner already approved initial six identities and controlled cleanup. Obtain authorized operator access to existing protected preview; verify fixture retention/cleanup before provisioning. Do not ask for secrets in chat or bypass protection. Confirm hosted fixture retention/cleanup before provisioning; use disposable local if unsafe. No email, signup or provider activation.
 3. Run H cases first (anonymous protected preview checks UAT-01–05, 41), then F cases in approved batches. Record PASS/FAIL/BLOCKED/NOT RUN, actual evidence and cleanup. Expand to subsequent roles and donor B/two projects only within approved scope; no self-approval. G cases require separate approved gated workflow; default denial can be tested without activation.
 4. Execute manual accessibility and representative performance tests on authorized preview; report scope and failures, no production load. Prepare private training/access signoff, monitoring alerts and recovery plan; hosted backup/restore requires separate authorization.
 5. Complete approved media/evidence, official receipt and gated non-payment workflows by reviewed scope. Independent security review/UAT before separate production release decision.
