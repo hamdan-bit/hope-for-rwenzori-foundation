@@ -33,7 +33,22 @@ created=1
 # pg_cron is primary-database-only. Exclude its extension metadata from
 # this alternate-database application recovery drill; retain all application ACLs.
 docker exec -i "$container" pg_restore --list < "$tmp/backup.dump" > "$tmp/full.list"
-awk '/ EXTENSION - pg_cron([[:space:]]|$)/ || / COMMENT - EXTENSION pg_cron([[:space:]]|$)/ || / ACL - cron([[:space:]]|$)/ || / COMMENT - SCHEMA cron([[:space:]]|$)/ || / ACL - SCHEMA cron([[:space:]]|$)/ { print ";" $0; next } { print }' "$tmp/full.list" > "$tmp/restore.list"
+# Filter exact scheduler namespace metadata as well as the extension itself.
+# pg_dump can retain ACL entries for extension-owned objects even with -N cron.
+awk '
+  /^[0-9]+;/ && (
+    / EXTENSION - pg_cron([[:space:]]|$)/ ||
+    / COMMENT - EXTENSION pg_cron([[:space:]]|$)/ ||
+    / (ACL|COMMENT|SECURITY LABEL|DEFAULT ACL) cron[[:space:]]/ ||
+    / (ACL|COMMENT|SECURITY LABEL) - (SCHEMA )?cron([[:space:]]|$)/ ||
+    / SCHEMA - cron([[:space:]]|$)/
+  ) { print ";" $0; next }
+  { print }
+' "$tmp/full.list" > "$tmp/restore.list"
+# Check remaining ACLs do not target the omitted scheduler namespace.
+if grep -E '^[0-9]+;.* (ACL|COMMENT|SECURITY LABEL|DEFAULT ACL) cron[[:space:]]' "$tmp/restore.list"; then
+  echo "Unexpected scheduler metadata retained"; exit 1
+fi
 grep -q '^;.* EXTENSION - pg_cron' "$tmp/restore.list"
 echo "Application recovery scope: cron schema and extension excluded"
 docker cp "$tmp/backup.dump" "$container:$archive"
