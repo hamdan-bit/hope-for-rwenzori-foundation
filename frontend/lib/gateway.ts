@@ -37,6 +37,6 @@ export function mediaUrl(id?:string):string|undefined {
 // Future authenticated workspace: only call from server with a verified user's
 // access token. Never substitute a service-role key, never accept caller-supplied claims.
 export async function adminRequest(accessToken:string,action:string,args:Record<string,unknown>):Promise<Result<unknown>>{
- if(!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(accessToken))return {status:"unavailable"};
- try{if(new URL(base).origin!==new URL(DEFAULT_BASE).origin)return {status:"unavailable"};const response=await fetch(base+"/admin",{method:"POST",redirect:"error",cache:"no-store",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({action,args}),signal:AbortSignal.timeout(8000)});if(!response.ok)return {status:"unavailable"};const data=await response.json();return data.version===1?{status:"ok",data:data.data}:{status:"unavailable"};}catch{return {status:"unavailable"};}
+ if(accessToken.length>8192||!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(accessToken))return {status:"unavailable"};
+ try{if(base!==DEFAULT_BASE)return {status:"unavailable"};const response=await fetch(base+"/admin",{method:"POST",redirect:"error",cache:"no-store",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({action,args}),signal:AbortSignal.timeout(8000)});if(!response.ok)return {status:"unavailable"};const data=await response.json();return data.version===1?{status:"ok",data:data.data}:{status:"unavailable"};}catch{return {status:"unavailable"};}
 }
