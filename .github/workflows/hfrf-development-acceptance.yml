@@ -1,0 +1,47 @@
+name: HFRF development acceptance
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hfrf-dev-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  frontend:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      HFRF_API_BASE_URL: http://127.0.0.1:9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Generate candidate lockfile if absent
+        if: hashFiles('frontend/package-lock.json') == ''
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Upload candidate lockfile for review
+        if: hashFiles('frontend/package-lock.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frontend-package-lock
+          path: frontend/package-lock.json
+          retention-days: 7
+      - name: Require a committed lockfile
+        run: git ls-files --error-unmatch package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: node --experimental-strip-types --test tests/*.test.mjs
+      - run: npm run typecheck
+      - run: npm run build
