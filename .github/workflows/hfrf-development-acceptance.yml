@@ -103,6 +103,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/hfrf-cli" --no-audit --no-fund --save-exact supabase@2.122.0
           echo "$RUNNER_TEMP/hfrf-cli/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Clean isolated rebuild and database regression
+        id: db_regression
         run: |
           supabase --version
           bash supabase/tests/run-local-acceptance.sh --reset-local
@@ -110,6 +111,12 @@ jobs:
         run: python3 supabase/tests/local_concurrency.py
       - name: Local logical backup and restore drill
         run: bash supabase/tests/local_restore_drill.sh
+      - name: Local public and authenticated gateway acceptance
+        if: ${{ !cancelled() && steps.db_regression.outcome == 'success' }}
+        run: |
+          python3 supabase/tests/http/015_gateway_smoke.py http://127.0.0.1:54321/functions/v1/hfrf-service --empty-dev
+          npm ci --prefix frontend
+          node frontend/tests/local_auth_mfa.mjs
       - name: Stop disposable local stack
         if: always()
         run: |
