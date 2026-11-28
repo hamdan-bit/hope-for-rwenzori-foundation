@@ -2,7 +2,7 @@
 Updated: 28 November 2026, Africa/Kampala. Read AGENTS.md and DECISIONS.md first. Keep this file under 200 lines.
 
 ## Current goal
-Proceed to UAT-04 local fundraising and finance workflow verification; UAT-03 local accepted, hosted UAT remains blocked by authorized browser access.
+Verify UAT-04 local authenticated finance tests in CI, merge only on green; hosted UAT remains blocked by authorized browser access.
 
 ## Current repository and deployment
 - Repo: https://github.com/hamdan-bit/hope-for-rwenzori-foundation; develop is integration branch; main remains 55799a12e47bbf86a57b03fe27d90ddb77f62e13.
@@ -52,6 +52,9 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 
 - Final UAT-03 local acceptance: CI #51 (46178634225), exact head f52bda06d01abf71f4d96e69f15937a58440d653, frontend 141082948333 and database 141082948577 both successful. HFRF_UAT03_LOCAL draft=pass editorial=pass fingerprint=pass visibility=pass withdrawal=pass audit=pass release_sessions_revoked=2; UAT-02 six-account marker also passed. 16 Node tests, 16 automated accessibility configurations, 45 manual SQL suites plus one platform-only skip, 2/2 contention tests, scoped restore and stack cleanup passed. 50 local requests/4 workers: p50 61.3 ms, p95 76.0 ms, p99/max 88.9 ms. PR #4 merged 080da4044f8ae8450bbf27fb03052b651836e205. Tests/docs only, no runtime redeployment or hosted mutation. Hosted browser UAT remains outstanding.
 
+## UAT-04 checkpoint
+- Branch uat-financial-controls. New frontend/tests/local_finance_uat.mjs commit 67cc067a58e263600b1afc6269cd1e50e6b46cd0, integrated runner commit 75d6adefe80903c57e307fdbc1e5a3409aeeded2. Ten separate local-only finance roles, exact pending offline donation/allocations, duplicate denial, no evidence gate, separately seeded synthetic already-attested event for real gateway posting and retry, balanced journal/receipt, budget fingerprint and expense approval/over-commit, exact reporting, draft reconciliation and duplicate match, evidence gates, audit and revocation. Expected HFRF_UAT04_LOCAL offline=pass precision=pass allocation=pass posting=pass idempotency=pass budget=pass expense=pass ledger=pass reporting=pass reconciliation=pass evidence_gates=pass finance_sessions_revoked=10. UAT02/03 markers preserved. CI pending; no hosted changes or payment activation.
+
 ## In progress / unfinished
 - No known failing test in #51. Development implementation is accepted; production operational release gates are open.
 - Authorised protected hosted browser/Auth: synthetic staff and donor end-to-end tests, positive receipt/media paths, all module read/write/role/ownership and independent review actions, full negative matrix; use approved fixtures, not real personal data.
@@ -70,7 +73,7 @@ CI https://github.com/hamdan-bit/hope-for-rwenzori-foundation/actions/runs/46176
 - Node20-based pinned GitHub actions emitted deprecation warnings earlier; update only reviewed pins in a separate task. Empty dev unused indexes intentionally retained. No approved branding/content migration yet. Public repo: no secrets or real records.
 
 ## Exact next steps
-1. Read handoff and UAT matrix/inventory on develop, verify PR #4 merge and CI #51. Next UAT-04: inspect existing finance/fundraising action contracts and SQL regression; extend disposable local real Auth/HTTP tests for pending offline donation, exact minor units and splits, independent finance/budget/expense review, ledger/reporting and reconciliation boundaries. Only synthetic local fixtures; no fabricated hosted evidence, real money, provider calls or payment activation. Preserve UAT-02/03 markers and independent roles. Open feature PR, exact-head CI before merge, update handoff.
+1. Verify latest UAT-04 PR exact head, both CI jobs and all UAT02/03/04 markers. Correct actual failures without weakening controls. Merge to develop only on green, update handoff and readiness register. No runtime deployment needed for test/docs only. Next UAT-05 operations and safeguarding. No hosted fixture or payment activity.
 2. Owner already approved initial six identities and controlled cleanup. Obtain authorized operator access to existing protected preview; verify fixture retention/cleanup before provisioning. Do not ask for secrets in chat or bypass protection. Confirm hosted fixture retention/cleanup before provisioning; use disposable local if unsafe. No email, signup or provider activation.
 3. Run H cases first (anonymous protected preview checks UAT-01–05, 41), then F cases in approved batches. Record PASS/FAIL/BLOCKED/NOT RUN, actual evidence and cleanup. Expand to subsequent roles and donor B/two projects only within approved scope; no self-approval. G cases require separate approved gated workflow; default denial can be tested without activation.
 4. Execute manual accessibility and representative performance tests on authorized preview; report scope and failures, no production load. Prepare private training/access signoff, monitoring alerts and recovery plan; hosted backup/restore requires separate authorization.
