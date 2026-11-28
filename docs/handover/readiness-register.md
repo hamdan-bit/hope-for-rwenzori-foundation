@@ -8,10 +8,10 @@ Status: development readiness work, production release prohibited. Owner approve
 | Database/RLS | 42 migrations, 109/109 RLS, 45 SQL suites + 12 TAP, 1 hosted-only skip | Passed local / previous hosted hook |
 | Public HTTP and MFA | 16 HTTP checks, actual local TOTP and session revocation | Passed local |
 | Local logical recovery | F011 #28, scheduler omitted | Passed scoped |
-| Development deployment | dpl_6qCBTCVxuwsbuFzGfEiMkmoJD9nx READY | Passed build |
+| Development deployment | dpl_9NtTvTdsQk35zuL941Yp5GusdtW3 READY | Passed build |
 | Admin/deployment/monitoring manuals | Handover repository | Owner approved documentation |
 | Staff training | User manual and exercises | Owner approved materials; delivery pending |
-| Accessibility | Structural checks at two viewport sizes; expanded tests F012 | Corrective CI pending |
+| Accessibility | Structural checks at two viewport sizes; expanded tests F012 | Passed 16/16 local automated cases; manual WCAG review pending |
 | Performance | 50 requests, 4 workers; p50 74.1 ms, p95 99.0 ms, p99 101.6 ms | Passed local; field metrics pending |
 | Hosted protected browser/Auth | Authorised synthetic staff/donor workflows | Pending |
 | Hosted backup/PITR/storage/scheduler | Separate approved recovery drill | Pending |
@@ -36,3 +36,6 @@ References: https://www.w3.org/TR/WCAG22/ ; https://www.w3.org/WAI/WCAG22/Unders
 Owner approved the F012 handover, operating targets and proposed RPO 24 hours / RTO 8 hours on 28 November 2026. Approval is for development readiness, not a claim of completed staff training, hosted recovery or production cutover. Payment activation remains deferred pending legal, provider and bank approval.
 
 CI run #32 (46175490229): database job passed, including 50 local public requests with 4 concurrent workers: median 74.1 ms, p95 99.0 ms, p99/max 101.6 ms. The p95 1000 ms lab budget passed. All 16 browser configurations passed keyboard skip focus, reflow and single h1; axe detected label-content-name-mismatch across all 16 cases (brand link on all pages, two on homepage); homepage also had one incomplete rule per configuration requiring human review. Commit 89b258e corrects the shared brand accessible name and separates the visible text nodes. Full rerun required before merging. No field Core Web Vitals or WCAG conformance claim.
+
+## Final development acceptance — 28 November 2026
+CI #34 (46176259782) completed both jobs successfully on ea8006290c73100fc4da7a46f944932531489da5. Accessibility 16/16 automated cases passed; API 50 requests, 4 workers, p50 71.9 ms, p95 92.6 ms, p99/max 112.2 ms. Regression, concurrency, scoped restore and MFA passed again. PR #2 merged into develop at 42fcf83383c306a587baeae4fe15bb588cd06ee8. Vercel protected preview dpl_9NtTvTdsQk35zuL941Yp5GusdtW3 READY: https://hfrf-mis-9hyowytmp-dbr-systems.vercel.app/ . Owner-approved F012 development implementation accepted; production release not approved. Actual staff training, hosted positive Auth/browser and recovery, full accessibility, field performance, real storage, independent security and UAT remain open. Payment activation deferred. Persistent AI handoff: [docs/handoff](../handoff/AGENTS.md).
