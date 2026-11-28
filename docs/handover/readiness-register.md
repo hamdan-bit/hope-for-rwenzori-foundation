@@ -4,7 +4,7 @@ Status: development readiness work, production release prohibited. Owner approve
 
 | Gate | Evidence | State |
 |---|---|---|
-| Source baseline and CI | F011 #28, develop merge d1b13a9 | Passed local |
+| Source baseline and CI | F012 #34, runtime merge 42fcf83 | Passed local |
 | Database/RLS | 42 migrations, 109/109 RLS, 45 SQL suites + 12 TAP, 1 hosted-only skip | Passed local / previous hosted hook |
 | Public HTTP and MFA | 16 HTTP checks, actual local TOTP and session revocation | Passed local |
 | Local logical recovery | F011 #28, scheduler omitted | Passed scoped |
@@ -12,8 +12,8 @@ Status: development readiness work, production release prohibited. Owner approve
 | Admin/deployment/monitoring manuals | Handover repository | Owner approved documentation |
 | Staff training | User manual and exercises | Owner approved materials; delivery pending |
 | Accessibility | Structural checks at two viewport sizes; expanded tests F012 | Passed 16/16 local automated cases; manual WCAG review pending |
-| Performance | 50 requests, 4 workers; p50 74.1 ms, p95 99.0 ms, p99 101.6 ms | Passed local; field metrics pending |
-| Hosted protected browser/Auth | Authorised synthetic staff/donor workflows | Pending |
+| Performance | 50 requests, 4 workers; p50 71.9 ms, p95 92.6 ms, p99 112.2 ms | Passed local; field metrics pending |
+| Hosted protected browser/Auth | [45-case hosted UAT matrix](hosted-uat-matrix.md), [47-role inventory](uat-role-inventory.md) | Prepared; execution blocked by access/fixture prerequisites |
 | Hosted backup/PITR/storage/scheduler | Separate approved recovery drill | Pending |
 | Approved media, evidence and official PDFs | Lifecycle and signed receipt acceptance | Pending |
 | Production domain, privacy/retention, independent security and UAT | Explicit owner release decision | Pending |
@@ -39,3 +39,6 @@ CI run #32 (46175490229): database job passed, including 50 local public request
 
 ## Final development acceptance — 28 November 2026
 CI #34 (46176259782) completed both jobs successfully on ea8006290c73100fc4da7a46f944932531489da5. Accessibility 16/16 automated cases passed; API 50 requests, 4 workers, p50 71.9 ms, p95 92.6 ms, p99/max 112.2 ms. Regression, concurrency, scoped restore and MFA passed again. PR #2 merged into develop at 42fcf83383c306a587baeae4fe15bb588cd06ee8. Vercel protected preview dpl_9NtTvTdsQk35zuL941Yp5GusdtW3 READY: https://hfrf-mis-9hyowytmp-dbr-systems.vercel.app/ . Owner-approved F012 development implementation accepted; production release not approved. Actual staff training, hosted positive Auth/browser and recovery, full accessibility, field performance, real storage, independent security and UAT remain open. Payment activation deferred. Persistent AI handoff: [docs/handoff](../handoff/AGENTS.md).
+
+## UAT-01 preparation — 28 November 2026
+Reverified #34 green, F012 exact runtime preview READY, main unchanged; no runtime changes since F012. Read-only hosted snapshot 18:44:20 UTC: 109/109 RLS, 42 migrations, zero direct grants, flags, integrations, queue jobs, expired leases, payment attempts, recurring plans. Maintenance age 20 seconds. auth.users, iam.profiles, fundraising.donors, fundraising.donations, storage.objects each zero. Verified all 47 role-permission mappings (41 global, 6 project, all MFA). Added 45-case matrix and role inventory; checked that every role appears in a case, no unknown role codes. All hosted cases remain NOT RUN; protected browser access and explicitly approved temporary synthetic fixture/cleanup scope are required. No new accounts, records, deployment or provider activation. Owner approval of development does not substitute for fixture authorization or actual hosted UAT.
