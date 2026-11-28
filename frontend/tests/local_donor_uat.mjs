@@ -62,7 +62,8 @@ export async function verifyDonors({fixture,verifyMfa,gateway,sql,checked,base})
  assert.equal((await donorCall(b,'session')).status,'link_required');
  const lb=await approveLink(b);
  console.log('PASS UAT07 two actual password/TOTP donors, registration gate, independent exact-email linkage, stale and replay denial');
- // Reuse already-established UAT04 reference roots. The synthetic historical
+ // Reuse already-established UAT04 reference roots.
+ // Offline attempts must use the reserved hfrf-offline merchant namespace. The synthetic historical
  // records follow F010_receipts_verify.sql; no real provider, money, credentials,
  // recurring plans or callbacks. Only the local ledger procedure is exercised.
  const history=[
@@ -83,7 +84,7 @@ export async function verifyDonors({fixture,verifyMfa,gateway,sql,checked,base})
  values('${x.donation}','${x.owner.legacy}','${x.ref}','${x.ref}',${x.amount},'UGX','${x.confirmed?'online':'offline'}');
  insert into fundraising.donation_allocations(donation_id,fund_id,amount_minor) values('${x.donation}',fund,${x.amount});
  insert into fundraising.payment_attempts(id,donation_id,provider,merchant_account,merchant_reference,amount_minor,currency)
- values('${x.attempt}','${x.donation}','${x.confirmed?'synthetic':'offline'}','uat07','${x.ref}',${x.amount},'UGX');
+ values('${x.attempt}','${x.donation}','${x.confirmed?'synthetic':'offline'}','${x.confirmed?'uat07':'hfrf-offline'}','${x.ref}',${x.amount},'UGX');
  ${x.confirmed?`insert into fundraising.payment_events(id,provider,merchant_account,event_key,attempt_id,event_type,merchant_reference,provider_reference,amount_minor,currency,evidence_hash,verified_by)
  values('${x.event}','synthetic','uat07','${x.ref}','${x.attempt}','payment','${x.ref}','${x.ref}',${x.amount},'UGX',repeat('a',64),verifier);`:''}
  `).join('\n')}
