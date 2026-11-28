@@ -9,10 +9,10 @@ Status: development readiness work, production release prohibited. Owner approve
 | Public HTTP and MFA | 16 HTTP checks, actual local TOTP and session revocation | Passed local |
 | Local logical recovery | F011 #28, scheduler omitted | Passed scoped |
 | Development deployment | dpl_6qCBTCVxuwsbuFzGfEiMkmoJD9nx READY | Passed build |
-| Admin/deployment/monitoring manuals | Handover repository | Prepared; owner review pending |
-| Staff training | User manual and exercises | Prepared; delivery pending |
-| Accessibility | Structural checks at two viewport sizes; expanded tests F012 | Verification pending |
-| Performance | Local CI measurements F012; field metrics unavailable | Verification pending |
+| Admin/deployment/monitoring manuals | Handover repository | Owner approved documentation |
+| Staff training | User manual and exercises | Owner approved materials; delivery pending |
+| Accessibility | Structural checks at two viewport sizes; expanded tests F012 | Corrective CI pending |
+| Performance | 50 requests, 4 workers; p50 74.1 ms, p95 99.0 ms, p99 101.6 ms | Passed local; field metrics pending |
 | Hosted protected browser/Auth | Authorised synthetic staff/donor workflows | Pending |
 | Hosted backup/PITR/storage/scheduler | Separate approved recovery drill | Pending |
 | Approved media, evidence and official PDFs | Lifecycle and signed receipt acceptance | Pending |
@@ -31,3 +31,8 @@ New F012 CI checks: axe-core 4.14.1 and Chromium audit (4 public/login routes x 
 - Release: named owner, security reviewer, data custodian and technical lead approve outstanding gates and change window. Do not change main, DNS, domains, protection or live payment flags in F012. For payment activation use separate scope; do not call providers now.
 
 References: https://www.w3.org/TR/WCAG22/ ; https://www.w3.org/WAI/WCAG22/Understanding/conformance ; https://web.dev/articles/vitals ; https://supabase.com/docs/guides/platform/backups .
+
+## Checkpoint 02 — owner approval and CI evidence
+Owner approved the F012 handover, operating targets and proposed RPO 24 hours / RTO 8 hours on 28 November 2026. Approval is for development readiness, not a claim of completed staff training, hosted recovery or production cutover. Payment activation remains deferred pending legal, provider and bank approval.
+
+CI run #32 (46175490229): database job passed, including 50 local public requests with 4 concurrent workers: median 74.1 ms, p95 99.0 ms, p99/max 101.6 ms. The p95 1000 ms lab budget passed. All 16 browser configurations passed keyboard skip focus, reflow and single h1; axe detected label-content-name-mismatch across all 16 cases (brand link on all pages, two on homepage); homepage also had one incomplete rule per configuration requiring human review. Commit 89b258e corrects the shared brand accessible name and separates the visible text nodes. Full rerun required before merging. No field Core Web Vitals or WCAG conformance claim.
