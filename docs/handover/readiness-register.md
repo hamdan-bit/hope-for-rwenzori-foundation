@@ -19,6 +19,11 @@ Status: development readiness work, production release prohibited. Owner approve
 | Production domain, privacy/retention, independent security and UAT | Explicit owner release decision | Pending |
 | Live payment activation | Legal allowance, provider/bank agreement and separate sandbox/security/reconciliation | Deferred; no live payments |
 
+## Checkpoint 01 evidence
+Hosted development: ACTIVE_HEALTHY, PostgreSQL 17.12, eu-west-1. 109/109 application tables RLS, 0 direct grants, 42 migrations, zero flags/integrations/payment attempts/recurring plans/queue entries/expired leases. Maintenance age 52 seconds at snapshot (18:21:52 UTC, 28 November 2026). Security advisor reports only intentional RLS-without-policy INFO; performance advisor reports unused-index INFO. No WARN/ERROR. Existing F011 preview READY; aggregate recent preview warnings/errors/fatals returned no matching groups. No traffic volume/uptime conclusion.
+
+New F012 CI checks: axe-core 4.14.1 and Chromium audit (4 public/login routes x 2 widths x 2 themes), keyboard skip focus, h1, reflow and tagged WCAG checks, with lab navigation timings. Added 50-request read-only loopback gateway benchmark (4 concurrent, proposed p95 <=1000 ms). Both require actual CI output before acceptance. Runtime fixes: focusable main targets and staff login h1. Lockfile generated handoff steps removed; tracked lock required before npm ci. No new hosted configuration or credentials.
+
 ## Acceptance procedures
 - Accessibility target: WCAG 2.2 AA. Test keyboard-only operation, visible focus, meaningful landmarks/headings and labels, reflow at 320 CSS px, zoom 200%, themes, errors, charts and dynamic messages; screen reader and representative users with disabilities. Automated scan is a partial check, not conformance certification.
 - Performance targets: field p75 LCP <= 2.5 s, INP <= 200 ms, CLS <= 0.1, split mobile/desktop. Local synthetic timings and HTTP p95 are separate lab measures; use representative data volume and approved load environment, not a public production load test. Proposed p95 public read <= 1 s with realistic concurrency; document region, cold/warm cache, load, sample size and failures. No field RUM collection without consent/privacy review.
