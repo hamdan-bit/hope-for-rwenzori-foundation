@@ -30,6 +30,10 @@ def ratio_pairs(page):
       const css=getComputedStyle(document.documentElement);
       const lum=name=>{let h=css.getPropertyValue('--'+name).trim();
        // CSS minifiers shorten opaque white to #fff. Expand valid short hex.
+       if(!CSS.supports('color',h))return null;
+       const ctx=document.createElement('canvas').getContext('2d');
+       if(!ctx)return null;
+       ctx.fillStyle=h;h=ctx.fillStyle;
        if(/^#[0-9a-f]{3}$/i.test(h))h='#'+[...h.slice(1)].map(c=>c+c).join('');
        if(!/^#[0-9a-f]{6}$/i.test(h))return null;
        const n=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
