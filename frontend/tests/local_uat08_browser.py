@@ -104,17 +104,39 @@ def fixture_checks(page,path,width,errors):
         page.get_by_label("Status",exact=True).select_option("all")
         page.get_by_role("button",name="Next",exact=False).press("Enter")
         expect(page.get_by_text("Page 2 of 2",exact=False)).to_be_visible()
-        if width==320:
+        check(page.get_by_role("status").filter(has_text="Loading dashboard").count()==1,"loading-status-semantics",errors)
+        if width<1024:
             op=page.get_by_role("button",name="Open workspace navigation")
             op.press("Enter")
-            expect(page.get_by_role("button",name="Close navigation",exact=True)).to_be_visible()
-            observations["drawer_focus_entered"]=page.evaluate("!!document.activeElement.closest('aside')")
+            dialog=page.get_by_role("dialog",name="Workspace navigation")
+            expect(dialog).to_be_visible()
+            close=dialog.get_by_role("button",name="Close navigation",exact=True)
+            expect(close).to_be_focused()
+            observations["drawer_focus_entered"]=close.evaluate("(e)=>document.activeElement===e")
+            observations["drawer_modal"]=dialog.evaluate("(e)=>e.matches(':modal')")
+            page.keyboard.press("Tab")
+            check(dialog.evaluate("(e)=>e.contains(document.activeElement)"),"drawer-tab-contained",errors)
             page.keyboard.press("Escape")
-            observations["drawer_escape_closed"]=op.get_attribute("aria-expanded")=="false"
-            if op.get_attribute("aria-expanded")=="true":
-                page.get_by_role("button",name="Close navigation",exact=True).press("Enter")
-            observations["drawer_focus_restored"]=op.evaluate("(e)=>document.activeElement===e")
-            check(op.get_attribute("aria-expanded")=="false","drawer-keyboard-close",errors)
+            expect(dialog).not_to_be_visible()
+            expect(op).to_have_attribute("aria-expanded","false")
+            expect(op).to_be_focused()
+            observations["drawer_escape_closed"]=True
+            observations["drawer_focus_restored"]=True
+            check(observations["drawer_focus_entered"] and observations["drawer_modal"],"drawer-focus-and-modality",errors)
+            op.press("Enter")
+            expect(close).to_be_focused()
+            close.press("Enter")
+            expect(op).to_be_focused()
+            expect(op).to_have_attribute("aria-expanded","false")
+            # Resize while open; desktop sidebar must replace the modal.
+            op.press("Enter")
+            expect(dialog).to_be_visible()
+            page.set_viewport_size({"width":1440,"height":900})
+            expect(dialog).not_to_be_visible()
+            page.set_viewport_size({"width":width,"height":800 if width==320 else 900})
+            expect(op).to_have_attribute("aria-expanded","false")
+        else:
+            check(page.locator("aside").get_by_role("navigation",name="Administrative workspace").is_visible(),"desktop-navigation",errors)
     else:
         check(page.get_by_label("Verified email",exact=True).get_attribute("readonly") is not None,"readonly-email",errors)
         check(page.get_by_label("Prefer anonymous acknowledgement").is_checked(),"privacy-checkbox",errors)
@@ -167,7 +189,7 @@ with sync_playwright() as p:
                         check(page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches&&getComputedStyle(document.documentElement).scrollBehavior==='auto'"),"reduced-motion",errors)
                         page.add_script_tag(path=str(AXE))
                         audit=page.evaluate("(tags)=>axe.run(document,{runOnly:{type:'tag',values:tags}})",TAGS)
-                        violations=[{"id":v["id"],"nodes":len(v["nodes"])} for v in audit["violations"]]
+                        violations=[{"id":v["id"],"nodes":len(v["nodes"]),"targets":[n["target"] for n in v["nodes"]][:8]} for v in audit["violations"]]
                         if violations:errors.append("axe-violations")
                         pairs=ratio_pairs(page)
                         check(all(x["ratio"] is not None and x["ratio"]>=4.5 for x in pairs[:8]),"theme-text-contrast",errors)
