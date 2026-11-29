@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {verifyFinance} from './local_finance_uat.mjs';
 import {verifyOperations} from './local_operations_uat.mjs';
 import {verifyAnalytics} from './local_analytics_uat.mjs';
+import {verifyDonors} from './local_donor_uat.mjs';
 import {execFileSync} from 'node:child_process';
 import {randomBytes,createHmac} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
@@ -252,4 +253,5 @@ console.log('HFRF_UAT02_LOCAL cohort=6 verified_mfa=6 revoked_sessions=6 indepen
 await verifyFinance({fixture,verifyMfa,gateway,sql,checked,base});
 const projects=await verifyOperations({fixture,verifyMfa,gateway,sql,checked,base});
 await verifyAnalytics({fixture,verifyMfa,gateway,sql,checked,base,projects});
+await verifyDonors({fixture,verifyMfa,gateway,sql,checked,base});
 console.log('PASS signed-out session denial; local synthetic accounts discarded at stack cleanup');
