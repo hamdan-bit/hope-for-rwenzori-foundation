@@ -1,0 +1,22 @@
+// Test-only presentation fixture. Copied into app/ ONLY in an isolated CI build.
+// Never import this file into the deployed application or alter Auth adapters.
+import {AdminShell} from "@/components/admin-shell";
+import {ActivityChart,ActivityFeed} from "@/components/admin/activity";
+import {ContentTable} from "@/components/admin/content-table";
+import {ErrorState,EmptyState,DashboardSkeleton} from "@/components/admin/states";
+import {ProfileForm} from "@/components/donor-forms";
+import {PublicCarousel} from "@/components/public-carousel";
+import {ThemeToggle} from "@/components/theme";
+import {minorLabel} from "@/lib/public-model";
+import type {Staff} from "@/lib/access";
+import type {ContentRow} from "@/lib/dashboard";
+import type {Metadata} from "next";
+export const metadata:Metadata={title:"Disposable synthetic accessibility fixture",robots:{index:false,follow:false}};
+export const dynamic="force-dynamic";
+const staff:Staff={status:"ready",display_name:"Synthetic presentation fixture",roles:[{code:"staff_cms_author",name:"Synthetic CMS author",scope_id:null}],permissions:[{code:"cms.edit",scope_id:null}]};
+const rows:ContentRow[]=Array.from({length:12},(_,i)=>({id:"fixture-"+i,title:"Synthetic revision "+String(i+1).padStart(2,"0"),kind:"page",status:i%2===0?"draft":"in_review",version_no:1,updated_at:"2026-11-28T00:00:00Z",relationship:"own"}));
+export default async function Page({params}:{params:Promise<{kind:string}>}){
+ const {kind}=await params;
+ if(kind==="staff")return <AdminShell staff={staff}><div className="space-y-6 min-w-0"><h1 className="text-3xl font-semibold">Synthetic staff workspace</h1><p>Presentation fixture only; no authenticated browser session.</p><section aria-labelledby="chart-title"><h2 id="chart-title" className="text-xl font-semibold">Activity</h2><ActivityChart days={Array.from({length:7},(_,i)=>({day:"2026-11-"+String(20+i),count:i}))}/><ActivityFeed items={[]}/></section><section aria-labelledby="table-title"><h2 id="table-title" className="text-xl font-semibold">Content revisions</h2><ContentTable rows={rows} totalVisible={12}/></section><ErrorState/><DashboardSkeleton/></div></AdminShell>;
+ return <div className="min-h-screen"><header className="container-shell py-4"><ThemeToggle/></header><main id="main-content" tabIndex={-1} className="container-shell space-y-6 py-8"><h1 className="display text-3xl">Synthetic donor workspace</h1><p>Presentation fixture only; no authenticated browser session.</p><section aria-labelledby="history-title"><h2 id="history-title" className="text-xl font-semibold">Donation history</h2><div className="rounded-lg border bg-card p-4"><p>Synthetic record · Pending</p><p className="break-all tabular-nums">{minorLabel("9007199254740993",0,"UGX")}</p></div></section><section aria-labelledby="profile-title"><h2 id="profile-title" className="text-xl font-semibold">Profile and privacy preferences</h2><ProfileForm profile={{display_name:"Synthetic donor",email:"uat08@example.invalid",phone:null,anonymous_preference:true,allow_contact:false}}/></section><EmptyState title="No notifications" description="Synthetic empty state"/><ErrorState/><PublicCarousel fallbackTitle="Synthetic carousel" fallbackSummary="Test only" slides={[{headline:"Synthetic slide one",description:"Local example"},{headline:"Synthetic slide two",description:"Local example"}]}/></main></div>;
+}

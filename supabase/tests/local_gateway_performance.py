@@ -41,3 +41,16 @@ summary = {"requests": len(values), "concurrency": 4, "p50_ms": pct(.50),
 print("HFRF_PERFORMANCE " + json.dumps(summary), flush=True)
 assert summary["p95_ms"] <= 1000, "Local public read p95 exceeded proposed 1 second budget"
 assert summary["max_ms"] <= 5000
+
+# UAT08: a bounded mixed-route read workload, not a production capacity test.
+# No writes, external traffic, real data or provider calls.
+with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    samples = list(pool.map(read, PATHS * 40))
+samples.sort()
+def workload_pct(p):
+    return round(samples[math.ceil(len(samples)*p)-1],1)
+workload = {"requests":len(samples),"concurrency":8,"p50_ms":workload_pct(.5),
+            "p95_ms":workload_pct(.95),"p99_ms":workload_pct(.99),"max_ms":workload_pct(1)}
+print("HFRF_UAT08_PUBLIC_PERFORMANCE " + json.dumps(workload),flush=True)
+assert workload["requests"] == 200
+assert workload["p95_ms"] <= 1000 and workload["max_ms"] <= 5000, "Local mixed-read latency budget exceeded"

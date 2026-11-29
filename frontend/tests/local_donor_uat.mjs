@@ -167,6 +167,23 @@ export async function verifyDonors({fixture,verifyMfa,gateway,sql,checked,base})
  if exists(select 1 from fundraising.recurring_plans) or exists(select 1 from config.integration_settings) or exists(select 1 from config.feature_flags where enabled) or exists(select 1 from communications.delivery_events) then raise exception 'Gated integrations changed';end if;
  end $uat$;`);
  console.log('PASS UAT07 own profile/privacy, immutable linkage, notification isolation and redacted audit');
+ // UAT08 representative authenticated local read workload, before revocation.
+ // Existing verified sessions only; responses stay in memory and no IDs are logged.
+ const probes=[
+  async()=>{const d=await donorCall(a,'dashboard');assert.equal(d.profile.email,a.f.user.email);assert.equal(d.donations.length,3);},
+  async()=>{const d=await donorCall(b,'dashboard');assert.equal(d.profile.email,b.f.user.email);assert.equal(d.donations.length,1);},
+  async()=>{assert.equal((await donorCall(a,'receipt',{id:ra})).amount_minor,'100');},
+  async()=>{assert.equal((await donorCall(b,'receipt',{id:rb})).amount_minor,'123');},
+  async()=>{assert.equal((await donorCall(a,'session')).status,'ready');},
+  async()=>{assert.ok((await adminCall(reviewer,'f010_link_list')).some(x=>x.id===lb));}
+ ];
+ for(const probe of probes)await probe();
+ const durations=[];let cursor=0;
+ await Promise.all(Array.from({length:4},async()=>{while(cursor<60){const index=cursor++,start=performance.now();await probes[index%probes.length]();durations.push(performance.now()-start);}}));
+ durations.sort((a,b)=>a-b);const pct=q=>Math.round(durations[Math.ceil(durations.length*q)-1]*10)/10;
+ const metrics={requests:durations.length,concurrency:4,p50_ms:pct(.5),p95_ms:pct(.95),p99_ms:pct(.99),max_ms:pct(1)};
+ console.log('HFRF_UAT08_AUTH_PERFORMANCE '+JSON.stringify(metrics));
+ assert.equal(metrics.requests,60);assert.ok(metrics.p95_ms<=1000&&metrics.max_ms<=5000,'Local authenticated read budget exceeded');
  for(const {f,token,path,body} of accounts){
   checked(await f.client.auth.signOut({scope:'local'}),'donor ownership cohort signout');
   const res=await fetch(base+'/functions/v1/hfrf-service'+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(25000)});
