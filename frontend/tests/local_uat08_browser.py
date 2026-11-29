@@ -28,11 +28,13 @@ def check(value, label, errors):
 def ratio_pairs(page):
     return page.evaluate("""() => {
       const css=getComputedStyle(document.documentElement);
-      const lum=name=>{const h=css.getPropertyValue('--'+name).trim();
+      const lum=name=>{let h=css.getPropertyValue('--'+name).trim();
+       // CSS minifiers shorten opaque white to #fff. Expand valid short hex.
+       if(/^#[0-9a-f]{3}$/i.test(h))h='#'+[...h.slice(1)].map(c=>c+c).join('');
        if(!/^#[0-9a-f]{6}$/i.test(h))return null;
        const n=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
        return .2126*n[0]+.7152*n[1]+.0722*n[2];};
-      return [['foreground','background'],['card-foreground','card'],['primary-foreground','primary'],['secondary-foreground','secondary'],['muted-foreground','muted'],['muted-foreground','background'],['primary','background'],['primary','card'],['ring','background'],['border','background']].map(([a,b])=>{const x=lum(a),y=lum(b);return {pair:a+'/'+b,ratio:x===null||y===null?null:Math.round((Math.max(x,y)+.05)/(Math.min(x,y)+.05)*100)/100};});
+      return [['foreground','background'],['card-foreground','card'],['primary-foreground','primary'],['secondary-foreground','secondary'],['muted-foreground','muted'],['muted-foreground','background'],['primary','background'],['primary','card'],['ring','background'],['border','background'],['border','card']].map(([a,b])=>{const x=lum(a),y=lum(b);return {pair:a+'/'+b,ratio:x===null||y===null?null:Math.round((Math.max(x,y)+.05)/(Math.min(x,y)+.05)*100)/100};});
     }""")
 def focus_scan(page):
     # Real sequential Tab traversal; bounded counts and no text/identity logging.
