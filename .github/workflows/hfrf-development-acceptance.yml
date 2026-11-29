@@ -61,6 +61,7 @@ jobs:
           scratch="$(mktemp -d "$RUNNER_TEMP/hfrf-uat08.XXXXXX")"
           server=""
           trap 'if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; fi; rm -rf "$scratch"' EXIT
+          node -e 'const m=require("./.next/server/app-paths-manifest.json");if(Object.keys(m).some(k=>k.includes("uat08-fixtures")))process.exit(1)'
           git -C .. archive HEAD frontend | tar -x -C "$scratch"
           fixture="$scratch/frontend/app/uat08-fixtures/[kind]"
           mkdir -p "$fixture"
@@ -75,6 +76,12 @@ jobs:
           done
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_uat08_browser.py fixtures
           test ! -e app/uat08-fixtures
+          kill "$server"
+          wait "$server" 2>/dev/null || true
+          server=""
+          rm -rf "$scratch"
+          test ! -e "$scratch"
+          echo "HFRF_UAT08_ISOLATION normal_manifest=pass fixture_loopback=pass cleanup=pass"
       - name: Verify dependency lockfile unchanged
         if: always()
         run: git diff --exit-code -- package-lock.json
