@@ -38,7 +38,7 @@ def ratio_pairs(page):
        if(!/^#[0-9a-f]{6}$/i.test(h))return null;
        const n=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
        return .2126*n[0]+.7152*n[1]+.0722*n[2];};
-      return [['foreground','background'],['card-foreground','card'],['primary-foreground','primary'],['secondary-foreground','secondary'],['muted-foreground','muted'],['muted-foreground','background'],['primary','background'],['primary','card'],['ring','background'],['border','background'],['border','card']].map(([a,b])=>{const x=lum(a),y=lum(b);return {pair:a+'/'+b,ratio:x===null||y===null?null:Math.round((Math.max(x,y)+.05)/(Math.min(x,y)+.05)*100)/100};});
+      return [['foreground','background'],['card-foreground','card'],['primary-foreground','primary'],['secondary-foreground','secondary'],['muted-foreground','muted'],['muted-foreground','background'],['primary','background'],['primary','card'],['ring','background'],['border','background'],['border','card'],['control-border','background'],['control-border','card'],['control-border','muted']].map(([a,b])=>{const x=lum(a),y=lum(b);return {pair:a+'/'+b,ratio:x===null||y===null?null:Math.round((Math.max(x,y)+.05)/(Math.min(x,y)+.05)*100)/100};});
     }""")
 def focus_scan(page):
     # Real sequential Tab traversal; bounded counts and no text/identity logging.
@@ -193,6 +193,7 @@ with sync_playwright() as p:
                         if violations:errors.append("axe-violations")
                         pairs=ratio_pairs(page)
                         check(all(x["ratio"] is not None and x["ratio"]>=4.5 for x in pairs[:8]),"theme-text-contrast",errors)
+                        check(all(x["ratio"] is not None and x["ratio"]>=3 for x in pairs[-3:]),"control-boundary-contrast",errors)
                         timing=page.evaluate("""()=>{const n=performance.getEntriesByType('navigation')[0];return {ttfb_ms:Math.round(n.responseStart),dom_ms:Math.round(n.domContentLoadedEventEnd),load_ms:Math.round(n.loadEventEnd),lcp_ms:window.__uat08Lcp};}""")
                         semantics=page.locator("main").aria_snapshot()
                         check("heading" in semantics,"accessibility-tree-heading",errors)
