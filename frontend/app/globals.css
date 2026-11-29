@@ -4,13 +4,13 @@
  --background:#faf9f5; --foreground:#14291f; --card:#ffffff; --card-foreground:#14291f;
  --primary:#176444; --primary-foreground:#ffffff; --secondary:#e9e5d6; --secondary-foreground:#20382b;
  --muted:#efeee7; --muted-foreground:#53665b; --accent:#e6f0e8; --accent-foreground:#173c2b;
- --border:#dfe4db; --ring:#2f8862; --gold:#b58b47; --sidebar:#f2f4ee;
+ --border:#dfe4db; --control-border:#718477; --ring:#2f8862; --gold:#b58b47; --sidebar:#f2f4ee;
 }
 .dark {
  --background:#111b16; --foreground:#eef3eb; --card:#18251d; --card-foreground:#eef3eb;
  --primary:#8ad6ab; --primary-foreground:#12291c; --secondary:#363e30; --secondary-foreground:#f3ead7;
  --muted:#233128; --muted-foreground:#b1c2b6; --accent:#293c30; --accent-foreground:#dff4e5;
- --border:#32443a; --ring:#90dfb0; --gold:#dfbc78; --sidebar:#15221a;
+ --border:#32443a; --control-border:#7b9184; --ring:#90dfb0; --gold:#dfbc78; --sidebar:#15221a;
 }
 @theme inline {
  --color-background:var(--background); --color-foreground:var(--foreground); --color-card:var(--card); --color-card-foreground:var(--card-foreground);
@@ -35,3 +35,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 .public-control{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:1px solid #ffffff66;border-radius:8px;color:white;font-size:.85rem}.public-control:disabled{opacity:.5;cursor:not-allowed}input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
+/* Interactive boundaries must remain discernible; decorative card borders stay subtle. */
+:where(input:not([type=hidden]),select,textarea,button.border,a.border,summary.border){border-color:var(--control-border)}
