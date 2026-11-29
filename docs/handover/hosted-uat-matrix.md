@@ -126,3 +126,6 @@ See [UAT-08 evidence register](uat08-accessibility-performance.md). UAT-08 adds 
 
 ## UAT-08 first correction checkpoint
 Run #104 database and all local workloads passed. Public browser 27/54 passed (light-mode colour parser null, zero axe violations across all 54, homepage incomplete). Fixture skipped; source isolation only. Test-only normalization committed; replacement exact-head CI pending. All hosted cases remain NOT RUN/BLOCKED. See UAT08 evidence register.
+
+## UAT-08 second correction checkpoint
+Run #111: 76/82 local configurations passed; staff ARIA/drawer defects corrected on feature branch, control boundary/hero contrast refined. Replacement exact-head CI and isolation marker pending. All hosted cases remain NOT RUN/BLOCKED. Runtime changes not deployed; no production, payment or delivery change.
