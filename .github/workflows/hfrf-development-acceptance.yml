@@ -52,6 +52,29 @@ jobs:
           done
           python3 tests/local_browser_smoke.py
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_accessibility_audit.py
+          HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_uat08_browser.py public
+      - name: Isolated synthetic workspace browser assessment
+        run: |
+          set -euo pipefail
+          test "$CI" = true
+          test ! -e ../supabase/.temp/project-ref
+          scratch="$(mktemp -d "$RUNNER_TEMP/hfrf-uat08.XXXXXX")"
+          server=""
+          trap 'if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi; rm -rf "$scratch"' EXIT
+          git archive HEAD frontend | tar -x -C "$scratch"
+          fixture="$scratch/frontend/app/uat08-fixtures/[kind]"
+          mkdir -p "$fixture"
+          cp tests/uat08_workspace_fixture.tsx.txt "$fixture/page.tsx"
+          npm ci --prefix "$scratch/frontend"
+          npm run build --prefix "$scratch/frontend"
+          npm run start --prefix "$scratch/frontend" -- --hostname 127.0.0.1 --port 3001 >"$scratch/next.log" 2>&1 &
+          server=$!
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:3001/uat08-fixtures/staff; then break; fi
+            sleep 1
+          done
+          HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_uat08_browser.py fixtures
+          test ! -e app/uat08-fixtures
       - name: Verify dependency lockfile unchanged
         if: always()
         run: git diff --exit-code -- package-lock.json
