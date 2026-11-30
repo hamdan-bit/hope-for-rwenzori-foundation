@@ -32,3 +32,6 @@ Open /donor/login, sign in and complete MFA. Public signup is disabled until app
 
 ## Training signoff (private register)
 Record trainee, role, date, trainer, exercise results, accessibility/support needs, unresolved issues, follow-up and approval. Use a synthetic-only checklist for GitHub; keep names in approved private records. Training material delivered does not mean staff training has occurred. Owner must schedule and confirm actual training.
+
+## UAT-09 trainer preparation
+Materials reviewed; no real training delivered. Use only authorized protected preview https://hfrf-mis-cjf7jbwvp-dbr-systems.vercel.app/ and approved disposable accounts after retention/cleanup review. Confirm each trainee can use keyboard navigation and MFA, identify forbidden data/actions, follow independent approvals, report incidents and sign out. Record pass/fail, trainer and follow-up privately; no personal records in Git. See [unsigned owner checklist](uat09-final-operational-acceptance.md).
