@@ -28,3 +28,6 @@ For every incident: record discovery time, reporter, severity, environment, affe
 
 ## Alerting setup checklist (owner action)
 Nominate primary/backup responders and private channel, approve retention and cost, configure authenticated non-mutating preview monitoring using supported platform access, test an alert with a synthetic failure, verify acknowledgement and escalation, record coverage. No provider call or outbound production message until authorised. Review thresholds after measured baselines and actual traffic.
+
+## UAT-09 point-in-time verification
+30 Nov 2026 11:54:24 UTC: maintenance age 24.2 seconds, 109/109 RLS, zero direct grants and queue/expired lease/payment/recurring/integration counts. ACTIVE_HEALTHY; one INFO each security and performance, no WARN/ERROR returned. New preview grouped 30m warning/error/fatal logs no matching groups; no uptime/traffic inference. Monitoring targets remain proposed; actual alert activation, incident tabletop and owner assignments pending. See [final review](uat09-final-operational-acceptance.md).
