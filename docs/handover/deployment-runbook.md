@@ -8,7 +8,7 @@
 | Disposable tests | feature PR | Local CI Supabase and Next.js | Synthetic data, no hosted keys |
 | Future staging/production | Not approved | Separate foundation-owned resources | Requires independent release decision |
 
-Known accepted development merge: d1b13a97a43dc3c820c07de8f911cad135a72e02. F011 CI run 46174442615. Verify current commit, target null/preview, project and protection in Vercel before using a deployment. Never promote a preview or assign the legacy domain.
+Current accepted runtime merge: a2b5731c46866379adb53ad93de1b2340f9f1864; CI #123 run 46283257760, exact head 1e1437149efa4fb8acadb6860f1492ee0eea7c4d. Deployed develop 68bd9aea4bae1e18fad453f263a29f1650bcbc65 (docs-only differences). Verify current commit, target null/preview, project and protection in Vercel before using a deployment. Never promote a preview or assign the legacy domain.
 
 ## Developer setup (disposable machine)
 Install Git, Docker, Node 22 and reviewed Supabase CLI 2.122.0. Clone repository and switch to develop or the approved feature branch. From frontend run npm ci, npm run typecheck, npm run build, and npm run dev. For local integration use Supabase config.toml (PostgreSQL 17, api schema, localhost ports 54321/54322). Copy the example environment to an ignored local file; point at local service only with local publishable key. Never add hosted secrets.
@@ -27,3 +27,6 @@ The CI database runner is supabase/tests/run-local-acceptance.sh --reset-local. 
 Record existing domain ownership and DNS in a private register; verify registrar and renewal contacts. No cutover, DNS/SSL changes or production environment variables until separate owner approval. For future production, use isolated project, test backups, obtain approved content and legal/privacy assessment, stage a reviewed build and obtain explicit cutover approval.
 
 References: https://vercel.com/docs/deployments ; https://supabase.com/docs/guides/deployment/managing-environments .
+
+## UAT-09 deployment record
+READY protected preview dpl_AhWECi23tH9LLuKN3B822mhk7BWv, https://hfrf-mis-cjf7jbwvp-dbr-systems.vercel.app/, target null, SSO enabled. Prior F012 READY preview dpl_9NtTvTdsQk35zuL941Yp5GusdtW3 at 42fcf83383c306a587baeae4fe15bb588cd06ee8 retained. Hosted smoke blocked, no rollback exercised, no production changes. See [final review](uat09-final-operational-acceptance.md).
