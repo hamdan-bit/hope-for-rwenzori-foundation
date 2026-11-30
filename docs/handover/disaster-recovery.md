@@ -20,3 +20,6 @@ Record backup identifier and timestamp, checksum, recovery target, start/end tim
 Perform a synthetic local drill each acceptance CI run; propose quarterly hosted recovery and tabletop exercises subject to owner approval. No hosted backup download or restore performed during F012 documentation.
 
 Official backup reference: https://supabase.com/docs/guides/platform/backups .
+
+## UAT-09 readiness review
+CI #123 reverified scoped local logical restore and cleanup, scheduler excluded. No hosted backup entitlement/retention evidence, backup download, storage-byte or scheduler restoration or measured hosted RPO/RTO. Proposed 24h/8h targets remain unsigned. Separate isolated recovery exercise requires owner authorization; see [final review](uat09-final-operational-acceptance.md).
