@@ -1,7 +1,7 @@
 // Pure isolated adapter tests. Mock Auth only, no network or hosted mutations.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {executeProvisioning,activationMaterial,activationDigest} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
+import {executeProvisioning,activationMaterial,activationDigest,establishProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
 const requestId='10000000-0000-4000-8000-000000000001',correlationId='10000000-0000-4000-8000-000000000002',userId='10000000-0000-4000-8000-000000000003',email='recipient@example.invalid';
 function fixture(overrides={}){
  let calls=0,claims=0,records=[];
@@ -31,4 +31,16 @@ test('journal failure keeps execution uncertain',async()=>{
 });
 test('256-bit activation material and digest; invalid token rejected',async()=>{
  const a=await activationMaterial(),b=await activationMaterial();assert.match(a.token,/^[a-f0-9]{64}$/);assert.match(a.digest,/^[a-f0-9]{64}$/);assert.notEqual(a.token,b.token);assert.notEqual(a.token,a.digest);assert.equal(await activationDigest(a.token),a.digest);await assert.rejects(activationDigest('invalid'));
+});
+
+test('password setup consumes claim; role activation remains separate',async()=>{
+ const {token,digest}=await activationMaterial();let claims=0,updates=0;const recorded=[];
+ const args={requestId,token,password:'Local synthetic recipient password',claim:async input=>{assert.deepEqual(input,{requestId,digest});return ++claims===1?{requestId,authUserId:userId,correlationId,email,identityVerified:true}:null;},updateUser:async(id,attrs)=>{updates++;assert.equal(id,userId);assert.equal(attrs.password,'Local synthetic recipient password');assert.equal(attrs.email_confirm,true);return {data:{user:{id:userId,email,email_confirmed_at:'2026-12-02T00:00:00Z',is_anonymous:false,app_metadata:{hfrf_provisioning_id:correlationId}}}};},finish:async state=>{recorded.push(state);return true;}};
+ assert.deepEqual(await establishProvisionedPassword(args),{status:'password_established'});assert.deepEqual(recorded,[{requestId,correlationId,state:'password_established'}]);assert.deepEqual(await establishProvisionedPassword(args),{status:'denied'});assert.equal(updates,1);
+});
+test('password setup denies absent proof and never repeats ambiguous provider update',async()=>{
+ const {token}=await activationMaterial();let updates=0;const base={requestId,token,password:'Local synthetic recipient password',claim:async()=>({requestId,authUserId:userId,correlationId,email,identityVerified:false}),updateUser:async()=>{updates++;throw Error('private');},finish:async()=>true};
+ assert.deepEqual(await establishProvisionedPassword(base),{status:'uncertain'});assert.equal(updates,0);
+ assert.deepEqual(await establishProvisionedPassword({...base,password:'short'}),{status:'denied'});
+ assert.deepEqual(await establishProvisionedPassword({...base,claim:async()=>({requestId,authUserId:userId,correlationId,email,identityVerified:true})}),{status:'uncertain'});assert.equal(updates,1);
 });
