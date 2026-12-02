@@ -26,7 +26,7 @@ export async function recipientBind(requestId:string,token:string):Promise<boole
  if(!enabled()||typeof requestId!=="string"||!uuid.test(requestId)||typeof token!=="string"||token.length>8192||!tokenPattern.test(token))return false;
  return (await post("/provisioning/bind",{request_id:requestId},{Authorization:"Bearer "+token}))?.bound===true;
 }
-export async function supervisedDecision(_: {message?:string;error?:string;reference?:string;fingerprint?:string},form:FormData){
+export async function supervisedDecision(_: {message?:string;error?:string;reference?:string;fingerprint?:string},form:FormData):Promise<{message?:string;error?:string;reference?:string;fingerprint?:string}>{
  const bad={error:"Request unavailable. Check the approved identity, current state and independent verification."};
  if(!enabled()||form.get("verified")!=="yes")return bad;
  const s=await requireStaff(),action=String(form.get("action")||""),id=String(form.get("request_id")||""),digest=String(form.get("digest")||""),ref=String(form.get("proof_ref")||""),kind=String(form.get("kind")||""),fp=String(form.get("fingerprint")||"");
