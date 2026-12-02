@@ -1,4 +1,5 @@
 "use client";
+import {WorkspaceHeader} from "@/components/admin/workspace-header";
 import {useActionState,useState} from "react";
 import {identityAction} from "@/app/admin/identity-actions";
 import {Button} from "@/components/ui/button";
@@ -28,7 +29,7 @@ function Review({row}:{row:StaffChange}){
  {s.error&&<p role="alert">{s.error}</p>}{s.message&&<p role="status">{s.message}</p>}<Button type="submit" disabled={pending}>Record decision</Button></form>;
 }
 export function IdentityWorkspace({data,request,review}:{data:IdentityData;request:boolean;review:boolean}){
- return <div className="space-y-5"><h1 className="text-3xl font-semibold">Users &amp; Roles</h1><p className="text-sm text-muted-foreground">Staff access governance. Create and confirm Auth identities separately using the trusted Auth console; never enter passwords, MFA secrets or tokens here. Platform administrator and reviewer assignments are owner-managed. Changes require an independent decision.</p>
+ return <div className="hfrf-module min-w-0 space-y-5"><WorkspaceHeader title={"Users & Roles"} group="System" description={"Staff access governance. Create and confirm Auth identities separately using the trusted Auth console; never enter passwords, MFA secrets or tokens here. Platform administrator and reviewer assignments are owner-managed. Changes require an independent decision."}/>
  {request&&<Card><CardHeader><CardTitle>Staff change request</CardTitle></CardHeader><CardContent><Proposal data={data}/></CardContent></Card>}
  <Card><CardHeader><CardTitle>Staff directory (latest authorized page, up to 100)</CardTitle></CardHeader><CardContent className="space-y-3">{data.users.map(u=><section key={u.id} className="rounded-lg border p-3"><h2 className="font-semibold break-words">{u.display_name} · {u.status}</h2><p className="break-all text-xs">{u.id}</p><ul className="text-sm">{u.roles.map((r,i)=><li key={i} className="break-all">{r.role} · {r.scope_id||"Global"}</li>)}</ul></section>)}{!data.users.length&&<p>No staff profiles.</p>}</CardContent></Card>
  <h2 className="text-xl font-semibold">Change requests (pending first, up to 100)</h2>

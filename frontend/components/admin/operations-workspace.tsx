@@ -1,4 +1,5 @@
 "use client";
+import {WorkspaceHeader} from "@/components/admin/workspace-header";
 import {useActionState,useId} from "react";
 import {operationsAction} from "@/app/admin/operations-actions";
 import {Card,CardHeader,CardTitle,CardContent} from "@/components/ui/card";
@@ -18,7 +19,7 @@ function Panel({name,children}:{name:string;children:React.ReactNode}){return <C
 function Register({name,rows}:{name:string;rows:Row[]|null}){if(rows===null)return <Panel name={title(name)}><ErrorState/></Panel>;const keys=Object.keys(rows[0]??{}).filter(k=>k!=="own");return <Panel name={title(name)}><DataTable<Row & {_key:string}> label={title(name)} rows={rows.map((r,i)=>({...r,_key:String(r.id??i)}))} rowKey={r=>r._key} status={r=>String(r.status??r.decision??"record")} searchText={r=>keys.map(k=>display(r[k])).join(" ")} columns={keys.map(k=>({key:k,label:title(k),render:r=><span className="break-words">{display(r[k])}</span>}))}/></Panel>;}
 export function OperationsWorkspace({module,name,staff,data}:{module:string;name:string;staff:Staff;data:Record<string,Row[]|null>}){
  const available=forms.filter(f=>f.module===module&&(scopedCodes.includes(f.permission)?staff.permissions.some(p=>p.code===f.permission&&p.scope_id!==null):hasPermission(staff,f.permission)));
- return <div className="min-w-0 space-y-5"><h1 className="text-3xl font-semibold">{name}</h1><p className="text-sm text-muted-foreground">Restricted staff workspace. Only authorized records are returned; latest 200 per register. Do not enter real personal data in development. Times are UTC.</p>
+ return <div className="hfrf-module min-w-0 space-y-5"><WorkspaceHeader title={name} group="Foundation Operations" description={"Restricted staff workspace. Only authorized records are returned; latest 200 per register. Do not enter real personal data in development. Times are UTC."}/>
  {["beneficiaries","guardians","consents","scholarships","assistance","enrolments"].includes(module)&&<p className="rounded-lg border p-3 text-sm">Safeguarding: no case notes, contact information, restricted document bytes or evidence uploads in this workspace. Guardian verification and consent granting require approved evidence procedures. Withdrawal remains available to authorized officers.</p>}
  {module==="staff"&&<p className="text-sm text-muted-foreground">Staff registration links an existing active Auth profile. It does not create accounts or grant roles. Offboarding and access revocation require owner-controlled operations.</p>}
  {module==="grant-workflows"&&<p className="text-sm text-muted-foreground">Grant transitions require an independent reviewer; scanned requirement evidence must be handled separately. Amounts are exact minor units.</p>}

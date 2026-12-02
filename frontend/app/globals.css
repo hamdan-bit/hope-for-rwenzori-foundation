@@ -116,3 +116,23 @@ body:has(.hfrf-link-indicator[data-pending=true], [data-hfrf-loading]) .hfrf-rou
 .hfrf-action-feedback{border-inline-start:3px solid var(--primary);padding:.5rem .75rem;border-radius:.375rem;background:var(--accent);color:var(--accent-foreground);overflow-wrap:anywhere}
 .hfrf-action-feedback[data-kind=error]{border-inline-start-color:var(--gold);background:var(--muted);color:var(--foreground)}
 @media(prefers-reduced-motion:reduce){.hfrf-disclosure[open]>.hfrf-menu-panel,.hfrf-modal[open],.hfrf-modal[open]::backdrop,.hfrf-chart-bar,.hfrf-toast{animation:none!important;transform:none!important}.hfrf-disclosure>summary .hfrf-menu-icon{transition:none!important}}
+
+/* Workspace layout: project theme tokens, responsive grouping and native controls. */
+.hfrf-workspace-main{container-type:inline-size}
+.hfrf-workspace-header{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:1rem;padding:clamp(1rem,2.5vw,1.75rem);border:1px solid var(--border);border-radius:1rem;background:var(--card);border-inline-start:4px solid var(--primary);min-width:0}
+.hfrf-workspace-header h1{margin-block:.45rem;font-size:clamp(1.65rem,2.6vw,2.25rem);overflow-wrap:anywhere}
+.hfrf-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1rem}
+.hfrf-metric-card{min-width:0}
+.hfrf-metric-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:40px;height:40px;border-radius:.75rem;background:var(--accent);color:var(--accent-foreground)}
+.hfrf-metric-value{font-size:clamp(1.5rem,2.4vw,2rem);line-height:1.2}
+.hfrf-directory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:1rem;align-items:start}
+.hfrf-directory-group{min-width:0;padding:1rem;border:1px solid var(--border);border-radius:1rem;background:var(--card)}
+.hfrf-directory-group a{display:flex;align-items:center;justify-content:space-between;min-height:44px;gap:.5rem;padding:.5rem .65rem;border-radius:.5rem}
+.hfrf-directory-group a:hover,.hfrf-directory-group a:focus-visible{background:var(--accent);color:var(--accent-foreground)}
+.hfrf-module{min-width:0}
+.hfrf-module details{border:1px solid var(--border);border-radius:.75rem;background:var(--background);padding:.5rem .75rem}
+.hfrf-module details>summary{min-height:44px;cursor:pointer;padding-block:.5rem;font-weight:600}
+.hfrf-module details[open]>summary{margin-block-end:.5rem;border-bottom:1px solid var(--border)}
+.hfrf-module details[open]>form{animation:hfrf-menu-enter var(--motion-normal) var(--motion-ease)}
+@container (min-width:800px){.hfrf-overview-activity{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.hfrf-module details[open]>form{animation:none!important;transform:none!important}}
