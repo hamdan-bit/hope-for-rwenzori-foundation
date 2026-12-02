@@ -1,3 +1,4 @@
+import {executeProvisioning,establishProvisionedPassword,resetProvisionedPassword} from "./provisioning-core.mjs";
 // HFRF development service gateway. No third-party imports or client secrets.
 // GET is public; POST /admin verifies a real Auth user and the DB rechecks MFA/session/permission.
 const base = Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") ?? "";
@@ -111,10 +112,59 @@ async function upload(req:Request,claims:Record<string,unknown>,h:Headers):Promi
  if(!res.ok)throw new HttpError(503,"Storage upload failed; pending registration retained for reconciliation");
  return json({version:1,data:{id:d.id,status:"pending_scan"}},201,h);
 }
+
+const credentialPaths=new Set(["/provisioning/execute","/provisioning/issue","/provisioning/password"]);
+const credentialEnabled=()=>Deno.env.get("HFRF_PROVISIONING_CREDENTIALS_ENABLED")==="true";
+function exactFields(b:any,fields:string[]):boolean{
+ return !!b&&typeof b==="object"&&!Array.isArray(b)&&Object.keys(b).length===fields.length&&fields.every(k=>Object.hasOwn(b,k));
+}
+async function providerMutation(method:"POST"|"PUT",id:string|null,attrs:Record<string,unknown>){
+ configured();
+ if(id!==null&&!uuid.test(id))return {error:true};
+ // GoTrue admin API is server-only. No password, token or response logging.
+ const res=await fetch(base+"/auth/v1/admin/users"+(id?"/"+id:""),{method,headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify(attrs),redirect:"error",signal:AbortSignal.timeout(8000)});
+ if(!res.ok){await res.body?.cancel();return {error:true};}
+ const u=await res.json();
+ return {data:{user:u?.user??u},error:null};
+}
+async function credentialRequest(req:Request,path:string,h:Headers,origin:string|null):Promise<Response>{
+ if(!credentialEnabled())throw new HttpError(503,"Credential workflow unavailable");
+ if(req.method!=="POST")throw new HttpError(405,"Method not allowed");
+ if(origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
+ const b=await boundedBody(req);
+ if(typeof b?.request_id!=="string"||!uuid.test(b.request_id)||b.request_id!==b.request_id.toLowerCase())throw new HttpError(400,"Invalid request");
+ const requestId=b.request_id;
+ const call=(action:string,args:Record<string,unknown>,claims:Record<string,unknown>|null=null)=>rpc("provisioning_provider",{action,args},claims);
+ if(path==="/provisioning/execute"){
+  if(!exactFields(b,["request_id"]))throw new HttpError(400,"Invalid request");
+  const claims=await verifiedClaims(req,true);
+  const result=await executeProvisioning({requestId,claim:()=>call("execute_claim",{request_id:requestId},claims),createUser:(attrs:Record<string,unknown>)=>providerMutation("POST",null,attrs),finish:(r:any)=>call("execute_finish",{request_id:requestId,correlation_id:r.correlationId,state:r.state,auth_user_id:r.authUserId},claims)});
+  return json({version:1,data:result},200,h);
+ }
+ if(path==="/provisioning/issue"){
+  if(!exactFields(b,["request_id","kind","digest","proof_ref"])||!["activation","recovery"].includes(b.kind)||typeof b.digest!=="string"||!/^[a-f0-9]{64}$/.test(b.digest)||typeof b.proof_ref!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(b.proof_ref))throw new HttpError(400,"Invalid request");
+  const claims=await verifiedClaims(req,true);
+  const issued=await call(b.kind+"_issue",{request_id:requestId,digest:b.digest,proof_ref:b.proof_ref},claims);
+  return json({version:1,data:{issued:issued===true}},200,h);
+ }
+ // A server-to-server ingress secret (never in browser code) is additionally
+ // required on the unauthenticated, single-use recipient credential endpoint.
+ const secret=Deno.env.get("HFRF_PROVISIONING_PROXY_SECRET")??"",provided=req.headers.get("X-HFRF-Provisioning-Secret")??"";
+ if(secret.length<32||provided.length!==secret.length)throw new HttpError(403,"Access denied");
+ let diff=0;for(let i=0;i<secret.length;i++)diff|=secret.charCodeAt(i)^provided.charCodeAt(i);
+ if(diff!==0)throw new HttpError(403,"Access denied");
+ if(!exactFields(b,["request_id","kind","token","password"])||!["activation","recovery"].includes(b.kind)||typeof b.token!=="string"||!/^[a-f0-9]{64}$/.test(b.token)||typeof b.password!=="string"||b.password.length<15||new TextEncoder().encode(b.password).length>72)throw new HttpError(400,"Invalid request");
+ const fn=b.kind==="activation"?establishProvisionedPassword:resetProvisionedPassword;
+ const result=await fn({requestId,token:b.token,password:b.password,claim:(r:any)=>call(b.kind+"_claim",{request_id:requestId,digest:r.digest}),updateUser:(id:string,attrs:Record<string,unknown>)=>providerMutation("PUT",id,attrs),finish:(r:any)=>call(b.kind+"_finish",{request_id:requestId,correlation_id:r.correlationId,state:r.state})});
+ // A generic response avoids leaking identity, token validity or provider detail.
+ const completed=result.status==="password_established"||result.status==="password_reset";
+ return json({version:1,data:{completed}},200,h);
+}
+
 Deno.serve(async req=>{
   const url=new URL(req.url);
   const path=url.pathname.replace(/^\/functions\/v1\/hfrf-service(?=\/|$)/,"").replace(/^\/hfrf-service(?=\/|$)/,"");
-  const origin=req.headers.get("Origin");const admin=path==="/provisioning/bind"||path==="/donor"||path==="/admin"||path==="/session"||path==="/dashboard"||path==="/upload"||path.startsWith("/preview-media/");const h=headers(origin,admin);
+  const origin=req.headers.get("Origin");const admin=credentialPaths.has(path)||path==="/provisioning/bind"||path==="/donor"||path==="/admin"||path==="/session"||path==="/dashboard"||path==="/upload"||path.startsWith("/preview-media/");const h=headers(origin,admin);
   try {
     if(req.method==="OPTIONS"){
       if(admin&&origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
@@ -124,6 +174,7 @@ Deno.serve(async req=>{
     // Recipient binding deliberately bypasses staff-profile lookup, never Auth
     // verification. The DB checks the live recipient's verified TOTP session.
     // This route accepts no passwords, tokens, role IDs or caller-supplied claims.
+    if(credentialPaths.has(path))return await credentialRequest(req,path,h,origin);
     if(path==="/provisioning/bind"){
       if(req.method!=="POST")throw new HttpError(405,"Method not allowed");
       if(origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
