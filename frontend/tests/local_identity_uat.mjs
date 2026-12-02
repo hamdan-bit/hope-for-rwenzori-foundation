@@ -23,6 +23,10 @@ export async function verifyIdentity({fixture,verifyMfa,gateway,sql,checked,base
  assert.equal(q.status,'pending');
  await call(req,'f013_propose',payload('onboard',{role:'staff_cms_author',display_name:'Synthetic candidate'}),409);
  await decide(q,'approved',req,403);
+ // Even if an owner gives the requester both privileges, self-review must fail.
+ sql("insert into iam.user_roles(user_id,role_id) select '"+req.f.user.id+"',id from iam.roles where code='staff_platform_reviewer';");
+ await decide(q,'approved',req,403);
+ sql("update iam.user_roles set revoked_at=now() where user_id='"+req.f.user.id+"' and role_id=(select id from iam.roles where code='staff_platform_reviewer');");
  await decide(q,'approved',rev,409,{fingerprint:'0'.repeat(64)});
  await decide(q);
  await decide(q,'approved',rev,409);
