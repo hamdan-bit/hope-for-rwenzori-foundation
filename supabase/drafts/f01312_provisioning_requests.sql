@@ -65,7 +65,7 @@ begin
  actor:=auth.uid();
  if actor is null or jsonb_typeof(b) is distinct from 'object' then raise exception 'Access denied' using errcode='42501';end if;
  can_request:=iam.provisioning_requester(actor) and iam.has_permission('iam.staff_request',null);
- can_review:=iam.has_permission('iam.staff_review',null) and not iam.provisioning_requester(actor);
+ can_review:=iam.has_permission('iam.staff_review',null) and not exists(select 1 from iam.user_roles ur join iam.roles r on r.id=ur.role_id where ur.user_id=actor and r.code in ('staff_super_admin','staff_platform_admin') and ur.revoked_at is null and (ur.valid_until is null or ur.valid_until>now()));
  if a='f0132_list' then
   if not (can_request or can_review) then raise exception 'Access denied' using errcode='42501';end if;
   insert into audit.data_access_logs(actor_id,action,resource_type,purpose) values(actor,'read','staff_provisioning_requests','Account provisioning governance');
