@@ -24,6 +24,8 @@ export async function verifySuperAdmin({fixture,verifyMfa,gateway,sql,checked,ba
  await call('f007_read',{resource:'projects'});
  await call('f008_read',{resource:'indicators'});
  await call('f013_list',{},403);
+ // A super-only identity must also be owner-managed before any IAM role is added.
+ sql(`do $uat$ begin begin perform iam.validate_staff_change('${f.user.id}','suspend',null,null,null);raise exception 'Super-only target accepted';exception when insufficient_privilege then null;end;end $uat$;`);
  // Existing owner account also carries the separate platform administrator role.
  sql("insert into iam.user_roles(user_id,role_id) select '"+f.user.id+"',id from iam.roles where code='staff_platform_admin';");
  const catalogue=(await call('f013_list')).data;
