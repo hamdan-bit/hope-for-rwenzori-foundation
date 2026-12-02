@@ -23,7 +23,7 @@ export async function identityAction(_:IdentityState,f:FormData):Promise<Identit
   const email=value(f,"email").toLowerCase(),name=value(f,"display_name"),role=value(f,"role"),scope=value(f,"scope_id"),ref=value(f,"approval_ref");
   if(email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!name||name.length>120||!/^staff_[a-z0-9_]{1,73}$/.test(role)||["staff_super_admin","staff_platform_admin","staff_platform_reviewer"].includes(role)||scope&&!uuid.test(scope)||! /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(ref))return bad;
   Object.assign(args,{email,display_name:name,role,scope_id:scope||null,approval_ref:ref});
- }else if(a==="f0132_decide"&&hasPermission(staff,"iam.staff_review")&&!staff.roles.some(r=>r.code==="staff_super_admin"&&r.scope_id===null)){
+ }else if(a==="f0132_decide"&&hasPermission(staff,"iam.staff_review")&&!staff.roles.some(r=>["staff_super_admin","staff_platform_admin"].includes(r.code))){
   const id=value(f,"id"),fingerprint=value(f,"fingerprint"),decision=value(f,"decision");
   if(!uuid.test(id)||!/^[a-f0-9]{64}$/.test(fingerprint)||!["approved","rejected"].includes(decision))return bad;
   Object.assign(args,{id,fingerprint,decision});
