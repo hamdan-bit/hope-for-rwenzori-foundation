@@ -172,4 +172,28 @@ begin
  return final_state=outcome;
 end $f$;
 revoke all on function iam.guard_activation_token(),api.provisioning_token_issue(jsonb,uuid,text,text),api.provisioning_token_claim(uuid,text),api.provisioning_token_finish(uuid,uuid,text) from public,anon,authenticated,service_role;
+
+-- Read-only final activation eligibility check. The future recipient route must
+-- verify the recipient JWT and bind the session ID to a separate durable
+-- activation intent. This is not an activation operation and grants no role.
+create function api.provisioning_activation_check(c jsonb,req uuid,recipient_session uuid) returns boolean language plpgsql set search_path='' as $f$
+declare actor uuid; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype; t iam.staff_activation_tokens%rowtype; material jsonb; k iam.scope_kind[];
+begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or not iam.provisioning_reviewer(actor) or not iam.has_permission('iam.staff_review',null) then raise exception 'Access denied' using errcode='42501';end if;
+ select * into q from iam.staff_provisioning_requests where id=req;
+ select * into j from iam.staff_provisioning_execution where request_id=req;
+ select * into t from iam.staff_activation_tokens where request_id=req;
+ if q.id is null or j.request_id is null or t.request_id is null or q.status<>'approved' or j.state<>'created' or t.state<>'password_established' or actor=q.requested_by or actor=j.claimed_by or actor=j.auth_user_id or not iam.provisioning_reviewer(q.reviewed_by) or not iam.provisioning_reviewer(t.verified_by) or not iam.provisioning_requester(q.requested_by) then return false;end if;
+ if not exists(select 1 from auth.users a join auth.sessions s on s.user_id=a.id join auth.mfa_factors m on m.id=s.factor_id and m.user_id=a.id where a.id=j.auth_user_id and a.email=q.email and a.email_confirmed_at is not null and not a.is_anonymous and a.deleted_at is null and (a.banned_until is null or a.banned_until<=now()) and a.raw_app_meta_data->>'hfrf_provisioning_id'=j.correlation_id::text and s.id=recipient_session and s.aal::text='aal2' and s.created_at>=t.finished_at and (s.not_after is null or s.not_after>now()) and m.factor_type='totp' and m.status='verified' and not exists(select 1 from iam.profiles p where p.id=a.id or lower(btrim(p.email))=q.email)) then return false;end if;
+ select p.allowed_scope_kinds,jsonb_build_array(r.id,r.code,r.is_system,p.id,p.code,p.requires_mfa,p.allowed_scope_kinds) into k,material
+ from iam.roles r join iam.role_permissions rp on rp.role_id=r.id join iam.permissions p on p.id=rp.permission_id
+ where r.id=q.role_id and r.is_system and r.code like 'staff_%' and r.code not in ('staff_super_admin','staff_platform_admin','staff_platform_reviewer') and p.requires_mfa and p.code not like 'iam.%'
+ and (select count(*) from iam.role_permissions x where x.role_id=r.id)=1;
+ if material is null or (cardinality(k)=0 and q.scope_id is not null) or (cardinality(k)>0 and not exists(select 1 from iam.scopes s where s.id=q.scope_id and s.kind='project' and s.kind=any(k))) then return false;end if;
+ return api.fingerprint(jsonb_build_array(material,(select to_jsonb(s) from iam.scopes s where s.id=q.scope_id)))=q.state_hash
+ and api.fingerprint(jsonb_build_array(q.email,q.display_name,q.role_id,q.scope_id,q.approval_ref,q.state_hash,q.requested_by))=q.fingerprint;
+end $f$;
+revoke all on function api.provisioning_activation_check(jsonb,uuid,uuid) from public,anon,authenticated,service_role;
 commit;
