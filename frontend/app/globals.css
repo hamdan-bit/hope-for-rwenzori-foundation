@@ -136,3 +136,11 @@ body:has(.hfrf-link-indicator[data-pending=true], [data-hfrf-loading]) .hfrf-rou
 .hfrf-module details[open]>form{animation:hfrf-menu-enter var(--motion-normal) var(--motion-ease)}
 @container (min-width:800px){.hfrf-overview-activity{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.hfrf-module details[open]>form{animation:none!important;transform:none!important}}
+
+.hfrf-action-grid{display:grid;gap:1rem;align-items:start;grid-template-columns:minmax(0,1fr)}
+.hfrf-action-grid:empty{display:none}
+.hfrf-action-grid>div{min-width:0}
+@container (min-width:900px){.hfrf-action-grid:has(>div:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@keyframes hfrf-horizontal-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.hfrf-horizontal-bar{transform-origin:left center;animation:hfrf-horizontal-grow var(--motion-reveal) var(--motion-ease)}
+@media(prefers-reduced-motion:reduce){.hfrf-horizontal-bar{animation:none!important;transform:none!important}}
