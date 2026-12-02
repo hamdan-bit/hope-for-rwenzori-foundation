@@ -2,14 +2,14 @@
 // Only the disposable CI harness supplies claims from genuinely verified JWTs.
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
-import {executeProvisioning,activationMaterial,establishProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
+import {executeProvisioning,activationMaterial,establishProvisionedPassword,resetProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
 export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,checked,base,admin,newClient}){
  assert.equal(process.env.CI,'true');assert.equal(base,'http://127.0.0.1:54321');
  // Compare full restricted-table snapshots, not an empty baseline: earlier
  // cumulative UAT intentionally created synthetic outbox rows.
- const snapshot=()=>readSql("select jsonb_build_object('jobs',(select coalesce(jsonb_agg(to_jsonb(j) order by j.id),'[]'::jsonb) from communications.message_jobs j),'deliveries',(select count(*) from communications.delivery_events),'integrations',(select count(*) from config.integration_settings),'flags',(select count(*) from config.feature_flags),'payments',(select count(*) from fundraising.payment_attempts),'recurring',(select count(*) from fundraising.recurring_plans),'sent',(select count(*) from communications.message_jobs where status='sent'));");
+ const snapshot=()=>readSql("select jsonb_build_object('jobs',(select coalesce(jsonb_agg(to_jsonb(j) order by j.id),'[]'::jsonb) from communications.message_jobs j),'deliveries',(select count(*) from communications.delivery_events),'integrations',(select count(*) from config.integration_settings),'flags',(select count(*) from config.feature_flags),'payments',(select coalesce(jsonb_agg(to_jsonb(p) order by p.id),'[]'::jsonb) from fundraising.payment_attempts p),'non_synthetic_payments',(select count(*) from fundraising.payment_attempts where provider is distinct from 'synthetic'),'recurring',(select count(*) from fundraising.recurring_plans),'sent',(select count(*) from communications.message_jobs where status='sent'));");
  const baseline=snapshot();
- assert.equal(baseline.deliveries,0);assert.equal(baseline.integrations,0);assert.equal(baseline.flags,0);assert.equal(baseline.payments,0);assert.equal(baseline.recurring,0);assert.equal(baseline.sent,0);
+ assert.equal(baseline.deliveries,0);assert.equal(baseline.integrations,0);assert.equal(baseline.flags,0);assert.equal(baseline.non_synthetic_payments,0);assert.equal(baseline.recurring,0);assert.equal(baseline.sent,0);
  const requester=await fixture('staff','staff_super_admin'), reviewer=await fixture('staff','staff_platform_reviewer');
  sql("insert into iam.user_roles(user_id,role_id) select '"+requester.user.id+"',id from iam.roles where code='staff_platform_admin';");
  const at=await verifyMfa(requester),rt=await verifyMfa(reviewer);
@@ -84,6 +84,27 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  assert.equal(approved.decided,true);assert.equal(approved.execution,'disabled');
  assert.equal((await call(rt,'f0132b_recovery_decide',decision)).data.decided,false);
  assert.equal((await gateway('/session',active,{},200)).data.status,'ready');
+ // Recovery execution remains private. Test with the actual disposable provider.
+ const recoveryMaterial=await activationMaterial();
+ assert.equal(q('provisioning_recovery_issue',rc,id(recovery.id),lit(recoveryMaterial.digest),lit('LOCAL-RECOVERY-PROOF')),false);
+ assert.equal(q('provisioning_recovery_issue',rc,id(recovery.id),lit(recoveryMaterial.digest),lit('LOCAL-FRESH-RECOVERY-PROOF')),true);
+ assert.equal(q('provisioning_recovery_claim',id(recovery.id),lit(invalid),'3'),null);
+ const newPassword='Recovered-'+randomBytes(24).toString('hex');
+ const recovered=await resetProvisionedPassword({requestId:recovery.id,token:recoveryMaterial.token,password:newPassword,claim:async r=>q('provisioning_recovery_claim',id(recovery.id),lit(r.digest),'3'),updateUser:async(u,attrs)=>{
+  assert.equal(u,a.created.id);assert.deepEqual(Object.keys(attrs),['password']);
+  await gateway('/session',active,{},403);
+  return admin.auth.admin.updateUserById(u,attrs);
+ },finish:async r=>q('provisioning_recovery_finish',id(recovery.id),id(r.correlationId),lit(r.state))});
+ equalStatus(recovered,'password_reset');
+ assert.equal(q('provisioning_recovery_claim',id(recovery.id),lit(recoveryMaterial.digest),'3'),null);
+ const oldSession=await fetch(base+'/functions/v1/hfrf-service/session',{method:'POST',headers:{Authorization:'Bearer '+active,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(25000)});
+ assert.ok([401,403].includes(oldSession.status),'Old application session denied');
+ const oldLogin=await newClient().auth.signInWithPassword({email:a.email,password});
+ assert.ok(oldLogin.error,'Old password denied');
+ const relogin=checked(await client.auth.signInWithPassword({email:a.email,password:newPassword}),'Recovery password login');
+ assert.equal((await gateway('/session',relogin.session.access_token,{},200)).data.status,'mfa_required');
+ const recoveredToken=await verifyMfa(f);
+ assert.equal((await gateway('/session',recoveredToken,{},200)).data.status,'ready');
  // Bound token attempts persist on denial and lock the request even with the valid digest.
  const b=await prepare();
  for(let n=0;n<5;n++)assert.equal(q('provisioning_token_claim',id(b.req),lit(invalid),'2'),null);
@@ -96,10 +117,10 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  assert.equal(readSql("select count(*) from iam.user_roles where user_id="+id(a.created.id)+" and revoked_at is null"),1,'Single approved role');
  assert.equal(readSql("select count(*) from audit.activity_logs where entity_schema='iam' and entity_table='staff_activation_intents' and entity_id="+id(a.req)),2,'Activation audit');
  const after=snapshot();
- for(const key of ['jobs','deliveries','integrations','flags','payments','recurring','sent']){
+ for(const key of ['jobs','deliveries','integrations','flags','payments','non_synthetic_payments','recurring','sent']){
   // Compare in memory; assertion failures contain only the fixed field name.
   assert.ok(JSON.stringify(after[key])===JSON.stringify(baseline[key]),'Restricted snapshot changed: '+key);
  }
  for(const x of [requester,reviewer,f])checked(await x.client.auth.signOut({scope:'global'}),'Activation signout');
- console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass gateway_decisions=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass audit=pass no_delivery=pass');
+ console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass gateway_decisions=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass recovery_password=pass recovery_mfa_preserved=pass recovery_session_fence=pass audit=pass no_delivery=pass');
 }
