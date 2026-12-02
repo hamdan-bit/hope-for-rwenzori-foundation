@@ -69,6 +69,7 @@ jobs:
           cp tests/uat08_workspace_fixture.tsx.txt "$fixture/page.tsx"
           mkdir -p "$scratch/frontend/app/ui-motion-fixture/[step]"
           cp tests/ui_motion_fixture.tsx.txt "$scratch/frontend/app/ui-motion-fixture/[step]/page.tsx"
+          cp tests/ui_motion_feedback.tsx.txt "$scratch/frontend/app/ui-motion-fixture/[step]/feedback.tsx"
           npm ci --prefix "$scratch/frontend"
           npm run build --prefix "$scratch/frontend"
           (cd "$scratch/frontend" && exec node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001) >"$scratch/next.log" 2>&1 &
