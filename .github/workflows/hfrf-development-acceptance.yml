@@ -108,6 +108,15 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/hfrf-cli" --no-audit --no-fund --save-exact supabase@2.122.0
           echo "$RUNNER_TEMP/hfrf-cli/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Generate provisioning request candidate migration on disposable runner
+        run: |
+          test ! -e supabase/.temp/project-ref
+          supabase migration new f01312_provisioning_requests
+          candidate=$(find supabase/migrations -maxdepth 1 -name '*_f01312_provisioning_requests.sql')
+          test -n "$candidate"
+          test -f "$candidate"
+          echo "HFRF_F01312_CANDIDATE=$candidate"
+          cp supabase/drafts/f01312_provisioning_requests.sql "$candidate"
       - name: Clean isolated rebuild and database regression
         id: db_regression
         run: |
