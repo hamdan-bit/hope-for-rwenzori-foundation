@@ -98,8 +98,8 @@ end $f$;
 create function iam.staff_session_fenced(c jsonb) returns boolean language sql stable set search_path='' as $f$
  select exists(select 1 from auth.sessions s join iam.staff_change_requests q on q.target_user=s.user_id
  where s.id::text=c->>'session_id' and s.user_id::text=c->>'sub' and q.status='approved'
- and q.operation in ('grant','revoke','suspend','reactivate','revoke_sessions')
- and s.created_at<=q.reviewed_at)
+ and q.operation in ('onboard','grant','revoke','suspend','reactivate','revoke_sessions')
+ and coalesce(s.created_at,'-infinity'::timestamptz)<=q.reviewed_at)
 $f$;
 
 create function api.f013_staff_admin(c jsonb,a text,b jsonb) returns jsonb language plpgsql set search_path='' as $f$
@@ -135,16 +135,19 @@ begin
   insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_change_proposed','iam','staff_change_requests',out_id,gen_random_uuid(),jsonb_build_object('operation',op));
  elsif a='f013_decide' then
   if not iam.has_permission('iam.staff_review',null) then raise exception 'Access denied' using errcode='42501'; end if;
+  select target_user into u from iam.staff_change_requests where id=(b->>'id')::uuid;
+  if u is null then raise exception 'Independent review required' using errcode='42501'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(u::text,1301));
   select * into q from iam.staff_change_requests where id=(b->>'id')::uuid for update;
   if q.id is null or q.requested_by=actor or q.target_user=actor or b->>'verified' is distinct from 'true' then raise exception 'Independent review required' using errcode='42501'; end if;
   decision:=b->>'decision';
   if q.status<>'pending' or b->>'fingerprint' is distinct from q.fingerprint or coalesce(decision,'') not in ('approved','rejected') then raise exception 'Review conflict' using errcode='23514'; end if;
   u:=q.target_user;
-  perform pg_advisory_xact_lock(hashtextextended(u::text,1301));
   perform 1 from auth.users where id=u for update;
   perform 1 from iam.profiles where id=u for update;
   perform 1 from iam.user_roles where user_id=u for update;
   if decision='approved' then
+   if not exists(select 1 from iam.profiles pr join iam.user_roles ur on ur.user_id=pr.id join iam.role_permissions rp on rp.role_id=ur.role_id join iam.permissions pe on pe.id=rp.permission_id join auth.users au on au.id=pr.id where pr.id=q.requested_by and pr.status='active' and pr.account_kind='staff' and au.email_confirmed_at is not null and not au.is_anonymous and au.deleted_at is null and (au.banned_until is null or au.banned_until<=now()) and ur.scope_id is null and ur.revoked_at is null and (ur.valid_until is null or ur.valid_until>now()) and pe.code='iam.staff_request') then raise exception 'Requester no longer eligible' using errcode='23514'; end if;
    if iam.staff_change_state(u) is distinct from q.state_hash then raise exception 'Target state changed' using errcode='23514'; end if;
    perform iam.validate_staff_change(u,q.operation,q.role_id,q.scope_id,q.display_name);
    case q.operation
