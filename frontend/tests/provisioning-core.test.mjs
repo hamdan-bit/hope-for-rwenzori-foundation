@@ -1,7 +1,7 @@
 // Pure isolated adapter tests. Mock Auth only, no network or hosted mutations.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {executeProvisioning,activationMaterial,activationDigest,establishProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
+import {executeProvisioning,activationMaterial,activationDigest,establishProvisionedPassword,resetProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
 const requestId='10000000-0000-4000-8000-000000000001',correlationId='10000000-0000-4000-8000-000000000002',userId='10000000-0000-4000-8000-000000000003',email='recipient@example.invalid';
 function fixture(overrides={}){
  let calls=0,claims=0,records=[];
@@ -43,4 +43,18 @@ test('password setup denies absent proof and never repeats ambiguous provider up
  assert.deepEqual(await establishProvisionedPassword(base),{status:'uncertain'});assert.equal(updates,0);
  assert.deepEqual(await establishProvisionedPassword({...base,password:'short'}),{status:'denied'});
  assert.deepEqual(await establishProvisionedPassword({...base,claim:async()=>({requestId,authUserId:userId,correlationId,email,identityVerified:true})}),{status:'uncertain'});assert.equal(updates,1);
+});
+
+test('recovery resets only password after verified single-use claim',async()=>{
+ const {token,digest}=await activationMaterial();let attempts=0,updates=0;const records=[];
+ const args={requestId,token,password:'Synthetic recovery password',claim:async input=>{assert.deepEqual(input,{requestId,digest});return ++attempts===1?{requestId,authUserId:userId,correlationId,identityCorrelation:requestId,email,identityVerified:true}:null;},updateUser:async(id,attrs)=>{updates++;assert.equal(id,userId);assert.deepEqual(attrs,{password:'Synthetic recovery password'});return {data:{user:{id:userId,email,email_confirmed_at:'2026-12-02T00:00:00Z',is_anonymous:false,app_metadata:{hfrf_provisioning_id:requestId}}}};},finish:async state=>{records.push(state);return true;}};
+ assert.deepEqual(await resetProvisionedPassword(args),{status:'password_reset'});
+ assert.deepEqual(records,[{requestId,correlationId,state:'password_reset'}]);
+ assert.deepEqual(await resetProvisionedPassword(args),{status:'denied'});assert.equal(updates,1);
+});
+test('recovery uncertain outcomes remain fenced and never retry provider',async()=>{
+ const {token}=await activationMaterial();let claims=0,updates=0;const records=[];
+ const args={requestId,token,password:'Synthetic recovery password',claim:async()=>++claims===1?{requestId,authUserId:userId,correlationId,identityCorrelation:requestId,email,identityVerified:true}:null,updateUser:async()=>{updates++;throw Error('private provider response');},finish:async state=>{records.push(state);return true;}};
+ assert.deepEqual(await resetProvisionedPassword(args),{status:'uncertain'});
+ assert.deepEqual(records,[{requestId,correlationId,state:'uncertain'}]);assert.deepEqual(await resetProvisionedPassword(args),{status:'denied'});assert.equal(updates,1);
 });
