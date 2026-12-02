@@ -1,3 +1,4 @@
+import {executeProvisioning,establishProvisionedPassword,resetProvisionedPassword} from "./provisioning-core.mjs";
 // HFRF development service gateway. No third-party imports or client secrets.
 // GET is public; POST /admin verifies a real Auth user and the DB rechecks MFA/session/permission.
 const base = Deno.env.get("SUPABASE_URL")?.replace(/\/$/, "") ?? "";
@@ -5,7 +6,7 @@ const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const adminOrigins = new Set((Deno.env.get("HFRF_ADMIN_ORIGINS") ?? "").split(",").map(s => s.trim()).filter(Boolean));
 const resources = new Set(["donor_registration","intake_status","programmes","projects","site_settings","page","pages","article","articles","story","stories","navigation","campaign","campaigns","slides","impact","reports","partners"]);
-const actions = new Set(["f0132_list","f0132_propose","f0132_decide","f013_list","f013_propose","f013_decide","f010_link_list","f010_link_propose","f010_link_decide","f008_read","f008_target","f008_observation","f008_observation_decide","f008_indicator","f008_period","f008_close_period","f008_snapshot","f008_withdraw_snapshot","f008_claim_enquiry","f008_enquiry_status","f008_template","f008_template_approve","f008_template_retire","f008_recover","f008_cancel_job","f008_delay_job","f007_read","f007_programme","f007_project","f007_community","f007_link_community","f007_programme_status","f007_project_status","f007_activity","f007_activity_status","f007_milestone","f007_intake","f007_enrol","f007_close_enrolment","f007_scholarship","f007_scholarship_decide","f007_guardian","f007_revoke_guardian","f007_department","f007_position","f007_staff","f007_volunteer_assign","f007_partner","f007_grant","f007_grant_requirement","f007_grant_allocation","f007_grant_transition","f006_read","f006_create_donor","f006_record_offline","f006_post_payment","f006_post_refund","f006_new_budget","f006_approve_budget","f006_new_expense","f006_new_reconciliation","f006_match_line","f005_save_slide","f005_media_picker","f005_media_catalogue","f005_media_metadata","f005_category","f005_campaign_catalogue","f005_new_campaign","f005_new_version","f005_save_version","f005_new_slide","f005_order_slides","f005_approve_version","f005_approve_slide","f005_activate_campaign","f005_release_material","cms_catalogue","cms_inspect_approved","new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense","record_assistance","my_notifications","mark_notification_read"]);
+const actions = new Set(["f0132b_activate","f0132b_revoke_token","f0132b_recovery_propose","f0132b_recovery_decide","f0132_list","f0132_propose","f0132_decide","f013_list","f013_propose","f013_decide","f010_link_list","f010_link_propose","f010_link_decide","f008_read","f008_target","f008_observation","f008_observation_decide","f008_indicator","f008_period","f008_close_period","f008_snapshot","f008_withdraw_snapshot","f008_claim_enquiry","f008_enquiry_status","f008_template","f008_template_approve","f008_template_retire","f008_recover","f008_cancel_job","f008_delay_job","f007_read","f007_programme","f007_project","f007_community","f007_link_community","f007_programme_status","f007_project_status","f007_activity","f007_activity_status","f007_milestone","f007_intake","f007_enrol","f007_close_enrolment","f007_scholarship","f007_scholarship_decide","f007_guardian","f007_revoke_guardian","f007_department","f007_position","f007_staff","f007_volunteer_assign","f007_partner","f007_grant","f007_grant_requirement","f007_grant_allocation","f007_grant_transition","f006_read","f006_create_donor","f006_record_offline","f006_post_payment","f006_post_refund","f006_new_budget","f006_approve_budget","f006_new_expense","f006_new_reconciliation","f006_match_line","f005_save_slide","f005_media_picker","f005_media_catalogue","f005_media_metadata","f005_category","f005_campaign_catalogue","f005_new_campaign","f005_new_version","f005_save_version","f005_new_slide","f005_order_slides","f005_approve_version","f005_approve_slide","f005_activate_campaign","f005_release_material","cms_catalogue","cms_inspect_approved","new_draft","draft_detail","review_detail","save_draft","submit_draft","review_draft","restore_version","publish_content","withdraw_content","review_material","review_release","withdraw_review","withdraw_slide","partner_opt_in","partner_opt_out","withdraw_consent","approve_volunteer","publish_impact","approve_expense","record_assistance","my_notifications","mark_notification_read"]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const formats = new Map([["image/jpeg","jpg"],["image/png","png"],["image/webp","webp"],["video/mp4","mp4"],["application/pdf","pdf"]]);
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -111,15 +112,76 @@ async function upload(req:Request,claims:Record<string,unknown>,h:Headers):Promi
  if(!res.ok)throw new HttpError(503,"Storage upload failed; pending registration retained for reconciliation");
  return json({version:1,data:{id:d.id,status:"pending_scan"}},201,h);
 }
+
+const credentialPaths=new Set(["/provisioning/execute","/provisioning/issue","/provisioning/password"]);
+const credentialEnabled=()=>Deno.env.get("HFRF_PROVISIONING_CREDENTIALS_ENABLED")==="true";
+function exactFields(b:any,fields:string[]):boolean{
+ return !!b&&typeof b==="object"&&!Array.isArray(b)&&Object.keys(b).length===fields.length&&fields.every(k=>Object.hasOwn(b,k));
+}
+async function providerMutation(method:"POST"|"PUT",id:string|null,attrs:Record<string,unknown>){
+ configured();
+ if(id!==null&&!uuid.test(id))return {error:true};
+ // GoTrue admin API is server-only. No password, token or response logging.
+ const res=await fetch(base+"/auth/v1/admin/users"+(id?"/"+id:""),{method,headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify(attrs),redirect:"error",signal:AbortSignal.timeout(8000)});
+ if(!res.ok){await res.body?.cancel();return {error:true};}
+ const u=await res.json();
+ return {data:{user:u?.user??u},error:null};
+}
+async function credentialRequest(req:Request,path:string,h:Headers,origin:string|null):Promise<Response>{
+ if(!credentialEnabled())throw new HttpError(503,"Credential workflow unavailable");
+ if(req.method!=="POST")throw new HttpError(405,"Method not allowed");
+ if(origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
+ const b=await boundedBody(req);
+ if(typeof b?.request_id!=="string"||!uuid.test(b.request_id)||b.request_id!==b.request_id.toLowerCase())throw new HttpError(400,"Invalid request");
+ const requestId=b.request_id;
+ const call=(action:string,args:Record<string,unknown>,claims:Record<string,unknown>|null=null)=>rpc("provisioning_provider",{action,args},claims);
+ if(path==="/provisioning/execute"){
+  if(!exactFields(b,["request_id"]))throw new HttpError(400,"Invalid request");
+  const claims=await verifiedClaims(req,true);
+  const result=await executeProvisioning({requestId,claim:()=>call("execute_claim",{request_id:requestId},claims),createUser:(attrs:Record<string,unknown>)=>providerMutation("POST",null,attrs),finish:(r:any)=>call("execute_finish",{request_id:requestId,correlation_id:r.correlationId,state:r.state,auth_user_id:r.authUserId},claims)});
+  return json({version:1,data:result},200,h);
+ }
+ if(path==="/provisioning/issue"){
+  if(!exactFields(b,["request_id","kind","digest","proof_ref"])||!["activation","recovery"].includes(b.kind)||typeof b.digest!=="string"||!/^[a-f0-9]{64}$/.test(b.digest)||typeof b.proof_ref!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(b.proof_ref))throw new HttpError(400,"Invalid request");
+  const claims=await verifiedClaims(req,true);
+  const issued=await call(b.kind+"_issue",{request_id:requestId,digest:b.digest,proof_ref:b.proof_ref},claims);
+  return json({version:1,data:{issued:issued===true}},200,h);
+ }
+ // A server-to-server ingress secret (never in browser code) is additionally
+ // required on the unauthenticated, single-use recipient credential endpoint.
+ const secret=Deno.env.get("HFRF_PROVISIONING_PROXY_SECRET")??"",provided=req.headers.get("X-HFRF-Provisioning-Secret")??"";
+ if(secret.length<32||provided.length!==secret.length)throw new HttpError(403,"Access denied");
+ let diff=0;for(let i=0;i<secret.length;i++)diff|=secret.charCodeAt(i)^provided.charCodeAt(i);
+ if(diff!==0)throw new HttpError(403,"Access denied");
+ if(!exactFields(b,["request_id","kind","token","password"])||!["activation","recovery"].includes(b.kind)||typeof b.token!=="string"||!/^[a-f0-9]{64}$/.test(b.token)||typeof b.password!=="string"||b.password.length<15||new TextEncoder().encode(b.password).length>72)throw new HttpError(400,"Invalid request");
+ const fn=b.kind==="activation"?establishProvisionedPassword:resetProvisionedPassword;
+ const result=await fn({requestId,token:b.token,password:b.password,claim:(r:any)=>call(b.kind+"_claim",{request_id:requestId,digest:r.digest}),updateUser:(id:string,attrs:Record<string,unknown>)=>providerMutation("PUT",id,attrs),finish:(r:any)=>call(b.kind+"_finish",{request_id:requestId,correlation_id:r.correlationId,state:r.state})});
+ // A generic response avoids leaking identity, token validity or provider detail.
+ const completed=result.status==="password_established"||result.status==="password_reset";
+ return json({version:1,data:{completed}},200,h);
+}
+
 Deno.serve(async req=>{
   const url=new URL(req.url);
   const path=url.pathname.replace(/^\/functions\/v1\/hfrf-service(?=\/|$)/,"").replace(/^\/hfrf-service(?=\/|$)/,"");
-  const origin=req.headers.get("Origin");const admin=path==="/donor"||path==="/admin"||path==="/session"||path==="/dashboard"||path==="/upload"||path.startsWith("/preview-media/");const h=headers(origin,admin);
+  const origin=req.headers.get("Origin");const admin=credentialPaths.has(path)||path==="/provisioning/bind"||path==="/donor"||path==="/admin"||path==="/session"||path==="/dashboard"||path==="/upload"||path.startsWith("/preview-media/");const h=headers(origin,admin);
   try {
     if(req.method==="OPTIONS"){
       if(admin&&origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
       h.set("Access-Control-Allow-Methods",admin?"POST, OPTIONS":"GET, OPTIONS");h.set("Access-Control-Allow-Headers",admin?"authorization, apikey, content-type":"apikey, authorization, content-type");
       return new Response(null,{status:204,headers:h});
+    }
+    // Recipient binding deliberately bypasses staff-profile lookup, never Auth
+    // verification. The DB checks the live recipient's verified TOTP session.
+    // This route accepts no passwords, tokens, role IDs or caller-supplied claims.
+    if(credentialPaths.has(path))return await credentialRequest(req,path,h,origin);
+    if(path==="/provisioning/bind"){
+      if(req.method!=="POST")throw new HttpError(405,"Method not allowed");
+      if(origin&&!adminOrigins.has(origin))throw new HttpError(403,"Access denied");
+      const claims=await verifiedClaims(req,true);const b=await boundedBody(req);
+      if(!b||typeof b!=="object"||Array.isArray(b)||Object.keys(b).length!==1||typeof b.request_id!=="string"||!uuid.test(b.request_id))throw new HttpError(400,"Invalid request");
+      const data=await rpc("provisioning_bind",{request_id:b.request_id},claims);
+      return json({version:1,data},200,h);
     }
     if(path==="/donor"){
       if(req.method!=="POST")throw new HttpError(405,"Method not allowed");

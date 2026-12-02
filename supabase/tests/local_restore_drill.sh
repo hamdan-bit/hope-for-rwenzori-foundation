@@ -67,5 +67,5 @@ SQL
 expected="$(signature postgres)"
 actual="$(signature "$restore_db")"
 [[ "$actual" == "$expected" ]] || { echo "Restored signature mismatch"; exit 1; }
-[[ "$actual" == $'111:111\n45\nSynthetic restore marker\n0\n0' ]] || { echo "Unexpected restore baseline"; exit 1; }
+[[ "$actual" == $'117:117\n46\nSynthetic restore marker\n0\n0' ]] || { echo "Unexpected restore baseline"; exit 1; }
 echo "HFRF_RESTORE PASS local application logical restore (scheduler excluded), schema/RLS/grant checks, migration ledger, synthetic marker and empty donation baseline"

@@ -6,6 +6,7 @@ import {verifyOperations} from './local_operations_uat.mjs';
 import {verifyAnalytics} from './local_analytics_uat.mjs';
 import {verifyIdentity} from './local_identity_uat.mjs';
 import {verifySuperAdmin} from './local_super_admin_uat.mjs';
+import {verifyActivation} from './local_activation_uat.mjs';
 import {verifyProvisioning} from './local_provisioning_uat.mjs';
 import {verifyDonors} from './local_donor_uat.mjs';
 import {execFileSync} from 'node:child_process';
@@ -41,6 +42,12 @@ function sql(statement){
   throw new Error('Local SQL assertion failed: SQLSTATE='+state+' status='+(Number.isInteger(e.status)?e.status:'unknown'));
  }
 }
+function readSql(statement){
+ const env={...process.env,PGHOST:'127.0.0.1',PGPORT:'54322',PGUSER:'postgres',PGDATABASE:'postgres',PGPASSWORD:'postgres'};
+ for(const k of ['PGURL','DATABASE_URL','PGSERVICE','PGSERVICEFILE','PGOPTIONS'])delete env[k];
+ try{const out=execFileSync('psql',['-X','-At','-v','ON_ERROR_STOP=1','-v','VERBOSITY=sqlstate','-q'],{input:statement,env,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();return out===''?null:out==='t'?true:out==='f'?false:JSON.parse(out);}
+ catch(e){const state=String(e.stderr??'').match(/ERROR:\s+([0-9A-Z]{5})(?:\s|$)/)?.[1]??'unknown';throw new Error('Local SQL assertion failed: SQLSTATE='+state);}
+}
 function totp(secret){
  let bits=0,value=0,bytes=[];
  for(const c of secret.toUpperCase().replace(/=+$/,'')){
@@ -54,6 +61,26 @@ function totp(secret){
 }
 async function gateway(path,token,body,expected){
  const res=await fetch(base+'/functions/v1/hfrf-service'+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(25000)});
+ if(path==='/session'&&res.status===500&&expected===200&&token){
+  // Never retry a failed test or hide an HTTP 500. Capture only fixed
+  // diagnostic labels from an independent local Auth+DB read.
+  let outcome='unavailable';
+  try{
+   const user=await admin.auth.getUser(token);
+   if(user.error||!user.data.user)outcome='auth_rejected';
+   else{
+    const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());
+    if(claims.sub!==user.data.user.id)outcome='identity_mismatch';
+    else{
+     const safeClaims={sub:claims.sub,session_id:claims.session_id,role:claims.role,aal:claims.aal,is_anonymous:claims.is_anonymous===true};
+     const literal="'"+JSON.stringify(safeClaims).replaceAll("'","''")+"'";
+     const status=readSql("select to_jsonb(api.staff_session("+literal+"::jsonb)->>'status');");
+     outcome=['ready','mfa_required'].includes(status)?'db_'+status:'db_other';
+    }
+   }
+  }catch{outcome='diagnostic_failed';}
+  console.log('HFRF_SESSION_HTTP_500 diagnostic='+outcome);
+ }
  assert.equal(res.status,expected,path+' HTTP status');
  assert.ok(res.headers.get('cache-control')?.includes('no-store'),path+' cache control');
  return await res.json();
@@ -276,4 +303,5 @@ await verifyDonors({fixture,verifyMfa,gateway,sql,checked,base});
 await verifyIdentity({fixture,verifyMfa,gateway,sql,checked,base,projects});
 await verifySuperAdmin({fixture,verifyMfa,gateway,sql,checked,base,projects,ordinaryTarget:staff.user.id});
 await verifyProvisioning({fixture,verifyMfa,gateway,sql,checked,base,projects});
+await verifyActivation({fixture,verifyMfa,gateway,sql,readSql,checked,base,admin,newClient:()=>createClient(base,local.ANON_KEY,options)});
 console.log('PASS signed-out session denial; local synthetic accounts discarded at stack cleanup');
