@@ -291,6 +291,9 @@ create trigger guard_provisioned_profile before insert on iam.profiles for each 
 create function api.provisioning_activate(c jsonb,req uuid) returns boolean language plpgsql set search_path='' as $f$
 declare i iam.staff_activation_intents%rowtype; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype; actor uuid;
 begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or not iam.provisioning_reviewer(actor) or not iam.has_permission('iam.staff_review',null) then raise exception 'Independent review required' using errcode='42501';end if;
  select * into j from iam.staff_provisioning_execution where request_id=req for update;
  if j.request_id is null or j.auth_user_id is null then return false;end if;
  perform pg_advisory_xact_lock(hashtextextended(j.auth_user_id::text,1301));
@@ -321,16 +324,6 @@ begin
  return true;
 end $f$;
 
--- New login required after independent activation, while preserving existing
--- F013.1 lifecycle fences. No direct mutation of Auth sessions or refresh tokens.
-create or replace function iam.staff_session_fenced(c jsonb) returns boolean language sql stable set search_path='' as $f$
- select exists(select 1 from auth.sessions s join iam.staff_change_requests q on q.target_user=s.user_id
- where s.id::text=c->>'session_id' and s.user_id::text=c->>'sub' and q.status='approved'
- and q.operation in ('onboard','grant','revoke','suspend','reactivate','revoke_sessions')
- and coalesce(s.created_at,'-infinity'::timestamptz)<=q.reviewed_at)
- or exists(select 1 from auth.sessions s join iam.staff_activation_intents i on i.recipient_id=s.user_id
- where s.id::text=c->>'session_id' and s.user_id::text=c->>'sub' and i.activated_at is not null and coalesce(s.created_at,'-infinity'::timestamptz)<=i.activated_at)
-$f$;
 revoke all on function iam.guard_activation_intent(),iam.guard_provisioned_profile(),api.provisioning_bind_recipient(jsonb,uuid),api.provisioning_activate(jsonb,uuid),api.provisioning_revoke_token(jsonb,uuid) from public,anon,authenticated,service_role;
 
 -- Preserve existing gateway dispatch and staff lifecycle, with reserved-identity bypass denial.
