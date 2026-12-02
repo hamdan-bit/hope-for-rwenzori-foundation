@@ -34,11 +34,11 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  }
  const a=await prepare();
  const invalid='0'.repeat(64);
- assert.equal(q('provisioning_token_claim',id(a.req),lit(invalid)),null);
+ assert.equal(q('provisioning_token_claim',id(a.req),lit(invalid),'1'),null);
  const password='Recipient-'+randomBytes(24).toString('hex');
- const setup=await establishProvisionedPassword({requestId:a.req,token:a.material.token,password,claim:async r=>q('provisioning_token_claim',id(a.req),lit(r.digest)),updateUser:(u,attrs)=>admin.auth.admin.updateUserById(u,attrs),finish:async r=>q('provisioning_token_finish',id(a.req),id(r.correlationId),lit(r.state))});
+ const setup=await establishProvisionedPassword({requestId:a.req,token:a.material.token,password,claim:async r=>q('provisioning_token_claim',id(a.req),lit(r.digest),'1'),updateUser:(u,attrs)=>admin.auth.admin.updateUserById(u,attrs),finish:async r=>q('provisioning_token_finish',id(a.req),id(r.correlationId),lit(r.state))});
  equalStatus(setup,'password_established');
- assert.equal(q('provisioning_token_claim',id(a.req),lit(a.material.digest)),null);
+ assert.equal(q('provisioning_token_claim',id(a.req),lit(a.material.digest),'1'),null);
  const client=newClient();
  const login=checked(await client.auth.signInWithPassword({email:a.email,password}),'Recipient password login');
  const f={client,user:login.user,token:login.session.access_token};
@@ -63,10 +63,19 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  const session=(await gateway('/session',active,{},200)).data;
  assert.equal(session.status,'ready');assert.deepEqual(session.permissions,[{code:'cms.edit',scope_id:null}]);
  await gateway('/donor',active,{action:'session',args:{}},403);
+ // Recovery is request/review only; no reset or MFA change.
+ assert.throws(()=>q('provisioning_recovery_propose',ac,id(requester.user.id),lit('LOCAL-OWNER')),/Local SQL assertion failed/);
+ const recovery=q('provisioning_recovery_propose',ac,id(a.created.id),lit('LOCAL-RECOVERY-PROOF'));
+ assert.ok(recovery?.id);assert.match(recovery.fingerprint,/^[a-f0-9]{64}$/);
+ assert.throws(()=>q('provisioning_recovery_decide',ac,id(recovery.id),lit(recovery.fingerprint),lit('approved')),/Local SQL assertion failed/);
+ assert.equal(q('provisioning_recovery_decide',rc,id(recovery.id),lit(invalid),lit('approved')),false);
+ assert.equal(q('provisioning_recovery_decide',rc,id(recovery.id),lit(recovery.fingerprint),lit('approved')),true);
+ assert.equal(q('provisioning_recovery_decide',rc,id(recovery.id),lit(recovery.fingerprint),lit('approved')),false);
+ assert.equal((await gateway('/session',active,{},200)).data.status,'ready');
  // Bound token attempts persist on denial and lock the request even with the valid digest.
  const b=await prepare();
- for(let n=0;n<5;n++)assert.equal(q('provisioning_token_claim',id(b.req),lit(invalid)),null);
- assert.equal(q('provisioning_token_claim',id(b.req),lit(b.material.digest)),null);
+ for(let n=0;n<5;n++)assert.equal(q('provisioning_token_claim',id(b.req),lit(invalid),'2'),null);
+ assert.equal(q('provisioning_token_claim',id(b.req),lit(b.material.digest),'2'),null);
  assert.equal(q('provisioning_revoke_token',rc,id(b.req)),true);
  assert.equal(q('provisioning_revoke_token',rc,id(b.req)),false);
  sql(`do $test$ begin
@@ -77,5 +86,5 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  if exists(select 1 from communications.message_jobs) or exists(select 1 from communications.delivery_events) or exists(select 1 from config.integration_settings) or exists(select 1 from config.feature_flags) or exists(select 1 from fundraising.payment_attempts) or exists(select 1 from fundraising.recurring_plans) then raise exception 'Restricted integration changed';end if;
  end $test$;`);
  for(const x of [requester,reviewer,f])checked(await x.client.auth.signOut({scope:'global'}),'Activation signout');
- console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass audit=pass no_delivery=pass');
+ console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass audit=pass no_delivery=pass');
 }
