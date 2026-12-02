@@ -6,7 +6,7 @@ export async function verifyIdentity({fixture,verifyMfa,gateway,sql,checked,base
  const req=await add('staff_platform_admin'),rev=await add('staff_platform_reviewer'),ordinary=await add('staff_cms_author');
  const target=await fixture('candidate');const old=await verifyMfa(target);const uid=target.user.id;
  const call=async(w,action,args={},expected=200)=>(await gateway('/admin',w.token,{action,args},expected)).data;
- const denied=async(token)=>{await gateway('/session',token,{},403);await gateway('/admin',token,{action:'f013_list',args:{}},403);};
+ const denied=async(token)=>{await gateway('/session',token,{},403);await gateway('/dashboard',token,{},403);await gateway('/admin',token,{action:'cms_catalogue',args:{}},403);};
  const list=w=>call(w,'f013_list');
  const payload=(operation,extra={})=>({target_user:uid,operation,approval_ref:'F0131-LOCAL',verified:true,...extra});
  const propose=async(operation,extra={})=>{const {id}=await call(req,'f013_propose',payload(operation,extra));assert.match(id,/^[a-f0-9-]{36}$/);return (await list(rev)).requests.find(x=>x.id===id);};
@@ -35,6 +35,8 @@ export async function verifyIdentity({fixture,verifyMfa,gateway,sql,checked,base
  let token=await login();
  assert.deepEqual((await gateway('/session',token,{},200)).data.permissions,[{code:'cms.edit',scope_id:null}]);
  await call({token},'f013_list',{},403);
+ await call({token},'cms_catalogue');
+ await gateway('/dashboard',token,{},200);
  const grant=await propose('grant',{role:'staff_project_officer',scope_id:projects.sa});
  await decide(grant);await denied(token);token=await login();
  let permissions=(await gateway('/session',token,{},200)).data.permissions;
