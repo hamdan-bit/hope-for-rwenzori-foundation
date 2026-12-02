@@ -51,6 +51,7 @@ jobs:
             sleep 1
           done
           python3 tests/local_browser_smoke.py
+          python3 tests/local_ui_motion.py
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_accessibility_audit.py
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_uat08_browser.py public
       - name: Isolated synthetic workspace browser assessment
