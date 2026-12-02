@@ -49,6 +49,7 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  const f={client,user:login.user,token:login.session.access_token};
  const c1=await claims(f.token);
  assert.equal(q('provisioning_bind_recipient',c1,id(a.req)),false);
+ await gateway('/provisioning/bind',f.token,{request_id:a.req},403);
  await gateway('/session',f.token,{},403);
  await gateway('/donor',f.token,{action:'session',args:{}},403);
  const t2=await verifyMfa(f),c2=await claims(t2);
@@ -56,11 +57,15 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  await gateway('/donor',t2,{action:'register',args:{display_name:'Synthetic recipient',accepted:true}},403);
  await call(at,'f013_propose',{target_user:a.created.id,operation:'onboard',role:'staff_cms_author',display_name:'Synthetic recipient',approval_ref:'BYPASS-LOCAL',verified:true},403);
  assert.equal(q('provisioning_bind_recipient',rc,id(a.req)),false);
- assert.equal(q('provisioning_bind_recipient',c2,id(a.req)),true);
- assert.equal(q('provisioning_bind_recipient',c2,id(a.req)),false);
- assert.throws(()=>q('provisioning_activate',ac,id(a.req)),/Local SQL assertion failed/);
- assert.equal(q('provisioning_activate',rc,id(a.req)),true);
- assert.equal(q('provisioning_activate',rc,id(a.req)),false);
+ await gateway('/provisioning/bind',null,{request_id:a.req},401);
+ await gateway('/provisioning/bind',t2,{request_id:a.req,session_id:'untrusted'},400);
+ assert.equal((await gateway('/provisioning/bind',rt,{request_id:a.req},200)).data.bound,false);
+ assert.equal((await gateway('/provisioning/bind',t2,{request_id:a.req},200)).data.bound,true);
+ assert.equal((await gateway('/provisioning/bind',t2,{request_id:a.req},200)).data.bound,false);
+ await call(at,'f0132b_activate',{request_id:a.req},403);
+ await call(rt,'f0132b_activate',{request_id:a.req,role:'staff_super_admin'},400);
+ assert.equal((await call(rt,'f0132b_activate',{request_id:a.req})).data.activated,true);
+ assert.equal((await call(rt,'f0132b_activate',{request_id:a.req})).data.activated,false);
  await gateway('/session',t2,{},403);
  const fresh=checked(await client.auth.signInWithPassword({email:a.email,password}),'Recipient fresh login');
  assert.equal((await gateway('/session',fresh.session.access_token,{},200)).data.status,'mfa_required');
@@ -70,19 +75,21 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  await gateway('/donor',active,{action:'session',args:{}},403);
  // Recovery is request/review only; no reset or MFA change.
  assert.throws(()=>q('provisioning_recovery_propose',ac,id(requester.user.id),lit('LOCAL-OWNER')),/Local SQL assertion failed/);
- const recovery=q('provisioning_recovery_propose',ac,id(a.created.id),lit('LOCAL-RECOVERY-PROOF'));
+ const recovery=(await call(at,'f0132b_recovery_propose',{target_user:a.created.id,proof_ref:'LOCAL-RECOVERY-PROOF'})).data;
  assert.ok(recovery?.id);assert.match(recovery.fingerprint,/^[a-f0-9]{64}$/);
- assert.throws(()=>q('provisioning_recovery_decide',ac,id(recovery.id),lit(recovery.fingerprint),lit('approved')),/Local SQL assertion failed/);
- assert.equal(q('provisioning_recovery_decide',rc,id(recovery.id),lit(invalid),lit('approved')),false);
- assert.equal(q('provisioning_recovery_decide',rc,id(recovery.id),lit(recovery.fingerprint),lit('approved')),true);
- assert.equal(q('provisioning_recovery_decide',rc,id(recovery.id),lit(recovery.fingerprint),lit('approved')),false);
+ const decision={request_id:recovery.id,fingerprint:recovery.fingerprint,decision:'approved'};
+ await call(at,'f0132b_recovery_decide',decision,403);
+ assert.equal((await call(rt,'f0132b_recovery_decide',{...decision,fingerprint:invalid})).data.decided,false);
+ const approved=(await call(rt,'f0132b_recovery_decide',decision)).data;
+ assert.equal(approved.decided,true);assert.equal(approved.execution,'disabled');
+ assert.equal((await call(rt,'f0132b_recovery_decide',decision)).data.decided,false);
  assert.equal((await gateway('/session',active,{},200)).data.status,'ready');
  // Bound token attempts persist on denial and lock the request even with the valid digest.
  const b=await prepare();
  for(let n=0;n<5;n++)assert.equal(q('provisioning_token_claim',id(b.req),lit(invalid),'2'),null);
  assert.equal(q('provisioning_token_claim',id(b.req),lit(b.material.digest),'2'),null);
- assert.equal(q('provisioning_revoke_token',rc,id(b.req)),true);
- assert.equal(q('provisioning_revoke_token',rc,id(b.req)),false);
+ assert.equal((await call(rt,'f0132b_revoke_token',{request_id:b.req})).data.revoked,true);
+ assert.equal((await call(rt,'f0132b_revoke_token',{request_id:b.req})).data.revoked,false);
  // Separate bounded assertion labels; never print identifiers or row data.
  assert.equal(readSql("select failed_attempts from iam.staff_activation_tokens where request_id="+id(b.req)),5,'Token failed attempts');
  assert.equal(readSql("select count(*) from iam.profiles where id="+id(b.created.id)),0,'Cancelled identity profile');
@@ -94,5 +101,5 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
   assert.ok(JSON.stringify(after[key])===JSON.stringify(baseline[key]),'Restricted snapshot changed: '+key);
  }
  for(const x of [requester,reviewer,f])checked(await x.client.auth.signOut({scope:'global'}),'Activation signout');
- console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass audit=pass no_delivery=pass');
+ console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass gateway_decisions=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass audit=pass no_delivery=pass');
 }
