@@ -388,4 +388,79 @@ begin
 end $f$;
 
 
+
+-- Recovery governance only. A decision never resets a password, issues a
+-- recovery secret, changes a factor or invalidates an existing account.
+-- Provider execution and verified recipient recovery are a separate gate.
+create table iam.staff_password_recovery_requests (
+ id uuid primary key default gen_random_uuid(),
+ target_user uuid not null references iam.profiles(id) on delete restrict,
+ requested_by uuid not null references iam.profiles(id) on delete restrict,
+ proof_ref text not null check(proof_ref ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$'),
+ state_hash text not null check(state_hash ~ '^[a-f0-9]{64}$'),
+ fingerprint text not null check(fingerprint ~ '^[a-f0-9]{64}$'),
+ requested_at timestamptz not null default clock_timestamp(),
+ status text not null default 'pending' check(status in ('pending','approved','rejected')),
+ reviewed_by uuid references iam.profiles(id) on delete restrict,
+ reviewed_at timestamptz,
+ check(target_user<>requested_by),
+ check(reviewed_by is null or (reviewed_by<>requested_by and reviewed_by<>target_user)),
+ check((status='pending' and reviewed_by is null and reviewed_at is null) or (status<>'pending' and reviewed_by is not null and reviewed_at is not null))
+);
+alter table iam.staff_password_recovery_requests enable row level security;
+revoke all on iam.staff_password_recovery_requests from public,anon,authenticated,service_role;
+create unique index staff_password_recovery_pending on iam.staff_password_recovery_requests(target_user) where status='pending';
+create index staff_password_recovery_target on iam.staff_password_recovery_requests(target_user);
+create index staff_password_recovery_requester on iam.staff_password_recovery_requests(requested_by);
+create index staff_password_recovery_reviewer on iam.staff_password_recovery_requests(reviewed_by);
+create function iam.guard_password_recovery_request() returns trigger language plpgsql set search_path='' as $f$
+begin
+ if tg_op='DELETE' then raise exception 'Recovery history retained' using errcode='55000';end if;
+ if tg_op='INSERT' then
+  if new.status<>'pending' then raise exception 'Pending request required' using errcode='23514';end if;
+ elsif old.status<>'pending' or new.status not in ('approved','rejected') or (to_jsonb(new)-array['status','reviewed_by','reviewed_at']) is distinct from (to_jsonb(old)-array['status','reviewed_by','reviewed_at']) then
+  raise exception 'Recovery request immutable' using errcode='55000';
+ end if;
+ return new;
+end $f$;
+create trigger guard_password_recovery_request before insert or update or delete on iam.staff_password_recovery_requests for each row execute function iam.guard_password_recovery_request();
+create trigger no_password_recovery_truncate before truncate on iam.staff_password_recovery_requests for each statement execute function audit.reject_mutation();
+
+create function iam.provisioning_recovery_target(u uuid) returns boolean language sql stable set search_path='' as $f$
+ select exists(select 1 from iam.staff_activation_intents i join iam.profiles p on p.id=i.recipient_id join auth.users a on a.id=p.id where p.id=u and i.activated_at is not null and p.status='active' and p.account_kind='staff' and a.email_confirmed_at is not null and not a.is_anonymous and a.deleted_at is null and (a.banned_until is null or a.banned_until<=now()))
+ and not exists(select 1 from iam.user_roles ur join iam.roles r on r.id=ur.role_id join iam.role_permissions rp on rp.role_id=r.id join iam.permissions pe on pe.id=rp.permission_id where ur.user_id=u and (r.code in ('staff_super_admin','staff_platform_admin','staff_platform_reviewer') or pe.code like 'iam.%'))
+$f$;
+
+create function api.provisioning_recovery_propose(c jsonb,u uuid,proof text) returns jsonb language plpgsql set search_path='' as $f$
+declare actor uuid; h text; fp text; req uuid;
+begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or actor=u or not iam.provisioning_requester(actor) or not iam.has_permission('iam.staff_request',null) then raise exception 'Access denied' using errcode='42501';end if;
+ if u is null or coalesce(proof,'') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$' then raise exception 'Invalid request' using errcode='22023';end if;
+ perform pg_advisory_xact_lock(hashtextextended(u::text,1301));
+ if not iam.provisioning_recovery_target(u) then raise exception 'Recovery unavailable' using errcode='42501';end if;
+ h:=iam.staff_change_state(u);fp:=api.fingerprint(jsonb_build_array(u,actor,proof,h));
+ insert into iam.staff_password_recovery_requests(target_user,requested_by,proof_ref,state_hash,fingerprint) values(u,actor,proof,h,fp) returning id into req;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_recovery_proposed','iam','staff_password_recovery_requests',req,gen_random_uuid(),jsonb_build_object('state','pending'));
+ return jsonb_build_object('id',req,'fingerprint',fp);
+end $f$;
+
+create function api.provisioning_recovery_decide(c jsonb,req uuid,fp text,decision text) returns boolean language plpgsql set search_path='' as $f$
+declare actor uuid; q iam.staff_password_recovery_requests%rowtype; u uuid;
+begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or not iam.provisioning_reviewer(actor) or not iam.has_permission('iam.staff_review',null) then raise exception 'Independent review required' using errcode='42501';end if;
+ select target_user into u from iam.staff_password_recovery_requests where id=req;
+ if u is null then return false;end if;
+ perform pg_advisory_xact_lock(hashtextextended(u::text,1301));
+ select * into q from iam.staff_password_recovery_requests where id=req for update;
+ if q.status<>'pending' or actor in (q.requested_by,q.target_user) or fp is distinct from q.fingerprint or coalesce(decision,'') not in ('approved','rejected') then return false;end if;
+ if decision='approved' and (q.requested_at<clock_timestamp()-interval '15 minutes' or not iam.provisioning_requester(q.requested_by) or not iam.provisioning_recovery_target(u) or iam.staff_change_state(u) is distinct from q.state_hash or api.fingerprint(jsonb_build_array(u,q.requested_by,q.proof_ref,q.state_hash)) is distinct from q.fingerprint) then return false;end if;
+ update iam.staff_password_recovery_requests set status=decision,reviewed_by=actor,reviewed_at=clock_timestamp() where id=req;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_recovery_decided','iam','staff_password_recovery_requests',req,gen_random_uuid(),jsonb_build_object('state',decision,'execution','disabled'));
+ return true;
+end $f$;
+revoke all on function iam.guard_password_recovery_request(),iam.provisioning_recovery_target(uuid),api.provisioning_recovery_propose(jsonb,uuid,text),api.provisioning_recovery_decide(jsonb,uuid,text,text) from public,anon,authenticated,service_role;
 commit;
