@@ -41,7 +41,7 @@ begin
   where c.relkind in ('r','p') and s.nspname in
     ('iam','config','audit','media','cms','fundraising','finance','operations',
      'beneficiary','people','partnerships','analytics','communications','api');
-  if n <> 113 then raise exception 'Expected 113 application tables, got %',n; end if;
+  if n <> 114 then raise exception 'Expected 114 application tables, got %',n; end if;
   if exists (
     select 1 from pg_class c join pg_namespace s on s.oid=c.relnamespace
     where c.relkind in ('r','p') and s.nspname in
