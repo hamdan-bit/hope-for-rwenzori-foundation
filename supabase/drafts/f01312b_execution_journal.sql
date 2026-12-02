@@ -377,9 +377,15 @@ begin
  when 'donor' then
   if exists(select 1 from auth.users a where a.id::text=p_claims->>'sub' and a.raw_app_meta_data ? 'hfrf_provisioning_id') or exists(select 1 from iam.staff_provisioning_execution j where j.auth_user_id::text=p_claims->>'sub') then raise exception 'Access denied' using errcode='42501';end if;
   return api.donor_operation(p_claims,p_args->>'action',coalesce(p_args->'args','{}'::jsonb));
+ when 'provisioning_bind' then
+  if (select count(*) from jsonb_object_keys(p_args))<>1 or not (p_args ? 'request_id') then raise exception 'Invalid request' using errcode='22023';end if;
+  return jsonb_build_object('bound',api.provisioning_bind_recipient(p_claims,(p_args->>'request_id')::uuid));
  when 'staff_session' then return api.staff_session(p_claims);
  when 'dashboard' then return api.dashboard(p_claims);
  when 'admin' then
+  if p_args->>'action' in ('f0132b_activate','f0132b_revoke_token','f0132b_recovery_propose','f0132b_recovery_decide') then
+   return api.provisioning_staff_dispatch(p_claims,p_args->>'action',p_args->'args');
+  end if;
   if p_args->>'action' in ('f0132_list','f0132_propose','f0132_decide') then return api.f0132_provisioning(p_claims,p_args->>'action',coalesce(p_args->'args','{}'::jsonb)); end if;
   if p_args->>'action' in ('f013_list','f013_propose','f013_decide') then return api.f013_staff_admin(p_claims,p_args->>'action',coalesce(p_args->'args','{}'::jsonb)); end if;
   return api.admin_operation(p_claims,p_args->>'action',coalesce(p_args->'args','{}'::jsonb));
@@ -463,4 +469,23 @@ begin
  return true;
 end $f$;
 revoke all on function iam.guard_password_recovery_request(),iam.provisioning_recovery_target(uuid),api.provisioning_recovery_propose(jsonb,uuid,text),api.provisioning_recovery_decide(jsonb,uuid,text,text) from public,anon,authenticated,service_role;
+
+-- Only authenticated workflow decisions, no provider credential operations.
+create function api.provisioning_staff_dispatch(c jsonb,a text,b jsonb) returns jsonb language plpgsql set search_path='' as $f$
+begin
+ if jsonb_typeof(b) is distinct from 'object' then raise exception 'Invalid request' using errcode='22023';end if;
+ if a in ('f0132b_activate','f0132b_revoke_token') then
+  if (select count(*) from jsonb_object_keys(b))<>1 or not (b ? 'request_id') then raise exception 'Invalid request' using errcode='22023';end if;
+  if a='f0132b_activate' then return jsonb_build_object('activated',api.provisioning_activate(c,(b->>'request_id')::uuid));end if;
+  return jsonb_build_object('revoked',api.provisioning_revoke_token(c,(b->>'request_id')::uuid));
+ elsif a='f0132b_recovery_propose' then
+  if (select count(*) from jsonb_object_keys(b))<>2 or not (b ?& array['target_user','proof_ref']) then raise exception 'Invalid request' using errcode='22023';end if;
+  return api.provisioning_recovery_propose(c,(b->>'target_user')::uuid,b->>'proof_ref');
+ elsif a='f0132b_recovery_decide' then
+  if (select count(*) from jsonb_object_keys(b))<>3 or not (b ?& array['request_id','fingerprint','decision']) then raise exception 'Invalid request' using errcode='22023';end if;
+  return jsonb_build_object('decided',api.provisioning_recovery_decide(c,(b->>'request_id')::uuid,b->>'fingerprint',b->>'decision'),'execution','disabled');
+ end if;
+ raise exception 'Invalid request' using errcode='22023';
+end $f$;
+revoke all on function api.provisioning_staff_dispatch(jsonb,text,jsonb) from public,anon,authenticated,service_role;
 commit;
