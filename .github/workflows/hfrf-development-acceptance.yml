@@ -112,6 +112,7 @@ jobs:
         id: db_regression
         run: |
           supabase --version
+          test -f supabase/migrations/20261202091637_f0131_platform_identity.sql
           bash supabase/tests/run-local-acceptance.sh --reset-local
       - name: Verify overlapping finance and operations transactions
         run: python3 supabase/tests/local_concurrency.py

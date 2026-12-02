@@ -11,6 +11,8 @@ import {Notifications} from "@/components/admin/notifications";
 import {ContentTable} from "@/components/admin/content-table";
 import {ErrorState,EmptyState} from "@/components/admin/states";
 import {catalogue,cmsRequest} from "@/lib/cms";
+import {IdentityWorkspace} from "@/components/admin/identity-workspace";
+import type {IdentityData} from "@/lib/identity-model";
 import {DonorLinks} from "@/components/admin/donor-links";
 import type {LinkReview} from "@/lib/donor-model";
 import {hasPermission} from "@/lib/access";
@@ -32,6 +34,7 @@ import {FinanceWorkspace} from "@/components/admin/finance-workspace";
 import {uuid} from "@/lib/cms-model";
 export default async function Module({params,searchParams}:{params:Promise<{module:string}>;searchParams:Promise<{period?:string;project?:string}>}){
  const staff=await requireStaff();const {module}=await params;const w=workspace(module);if(!w||!canAccess(staff,module))notFound();
+ if(module==="users"){const data=await cmsRequest<IdentityData>("f013_list",{});return data&&Array.isArray(data.users)&&Array.isArray(data.roles)&&Array.isArray(data.scopes)&&Array.isArray(data.requests)?<IdentityWorkspace data={data} request={hasPermission(staff,"iam.staff_request")} review={hasPermission(staff,"iam.staff_review")}/>:<ErrorState/>;}
  if(module==="donor-links"){const rows=await cmsRequest<LinkReview[]>("f010_link_list",{});return rows?<DonorLinks rows={rows} propose={hasPermission(staff,"fundraising.link_request")} review={hasPermission(staff,"fundraising.link_review")}/>:<ErrorState/>;}
  if(Object.hasOwn(analyticsModules,module)){const q=await searchParams;const project=typeof q.project==="string"&&uuid.test(q.project)?q.project:null;const period=typeof q.period==="string"&&uuid.test(q.period)?q.period:null;const data=await analyticsData(staff,module,project,period);return <AnalyticsWorkspace module={module} name={w.label} staff={staff} data={data} project={project} period={period}/>;}
  if(Object.hasOwn(operationModules,module)){const data=await operationData(staff,module);return <OperationsWorkspace module={module} name={w.label} staff={staff} data={data}/>;}
