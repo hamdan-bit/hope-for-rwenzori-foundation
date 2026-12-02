@@ -5,6 +5,11 @@ import {randomUUID,randomBytes} from 'node:crypto';
 import {executeProvisioning,activationMaterial,establishProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
 export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,checked,base,admin,newClient}){
  assert.equal(process.env.CI,'true');assert.equal(base,'http://127.0.0.1:54321');
+ // Compare full restricted-table snapshots, not an empty baseline: earlier
+ // cumulative UAT intentionally created synthetic outbox rows.
+ const snapshot=()=>readSql("select jsonb_build_object('jobs',(select coalesce(jsonb_agg(to_jsonb(j) order by j.id),'[]'::jsonb) from communications.message_jobs j),'deliveries',(select count(*) from communications.delivery_events),'integrations',(select count(*) from config.integration_settings),'flags',(select count(*) from config.feature_flags),'payments',(select count(*) from fundraising.payment_attempts),'recurring',(select count(*) from fundraising.recurring_plans),'sent',(select count(*) from communications.message_jobs where status='sent'));");
+ const baseline=snapshot();
+ assert.equal(baseline.deliveries,0);assert.equal(baseline.integrations,0);assert.equal(baseline.flags,0);assert.equal(baseline.payments,0);assert.equal(baseline.recurring,0);assert.equal(baseline.sent,0);
  const requester=await fixture('staff','staff_super_admin'), reviewer=await fixture('staff','staff_platform_reviewer');
  sql("insert into iam.user_roles(user_id,role_id) select '"+requester.user.id+"',id from iam.roles where code='staff_platform_admin';");
  const at=await verifyMfa(requester),rt=await verifyMfa(reviewer);
@@ -78,13 +83,16 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  assert.equal(q('provisioning_token_claim',id(b.req),lit(b.material.digest),'2'),null);
  assert.equal(q('provisioning_revoke_token',rc,id(b.req)),true);
  assert.equal(q('provisioning_revoke_token',rc,id(b.req)),false);
- sql(`do $test$ begin
- if (select failed_attempts from iam.staff_activation_tokens where request_id='${b.req}')<>5 then raise exception 'Attempt limit missing';end if;
- if exists(select 1 from iam.profiles where id='${b.created.id}') then raise exception 'Cancelled identity activated';end if;
- if (select count(*) from iam.user_roles where user_id='${a.created.id}' and revoked_at is null)<>1 then raise exception 'Unexpected role grant';end if;
- if (select count(*) from audit.activity_logs where entity_schema='iam' and entity_table='staff_activation_intents' and entity_id='${a.req}')<>2 then raise exception 'Activation audit missing';end if;
- if exists(select 1 from communications.message_jobs) or exists(select 1 from communications.delivery_events) or exists(select 1 from config.integration_settings) or exists(select 1 from config.feature_flags) or exists(select 1 from fundraising.payment_attempts) or exists(select 1 from fundraising.recurring_plans) then raise exception 'Restricted integration changed';end if;
- end $test$;`);
+ // Separate bounded assertion labels; never print identifiers or row data.
+ assert.equal(readSql("select failed_attempts from iam.staff_activation_tokens where request_id="+id(b.req)),5,'Token failed attempts');
+ assert.equal(readSql("select count(*) from iam.profiles where id="+id(b.created.id)),0,'Cancelled identity profile');
+ assert.equal(readSql("select count(*) from iam.user_roles where user_id="+id(a.created.id)+" and revoked_at is null"),1,'Single approved role');
+ assert.equal(readSql("select count(*) from audit.activity_logs where entity_schema='iam' and entity_table='staff_activation_intents' and entity_id="+id(a.req)),2,'Activation audit');
+ const after=snapshot();
+ for(const key of ['jobs','deliveries','integrations','flags','payments','recurring','sent']){
+  // Compare in memory; assertion failures contain only the fixed field name.
+  assert.ok(JSON.stringify(after[key])===JSON.stringify(baseline[key]),'Restricted snapshot changed: '+key);
+ }
  for(const x of [requester,reviewer,f])checked(await x.client.auth.signOut({scope:'global'}),'Activation signout');
  console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass audit=pass no_delivery=pass');
 }
