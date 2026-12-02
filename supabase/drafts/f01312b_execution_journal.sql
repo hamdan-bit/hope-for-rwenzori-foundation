@@ -79,4 +79,97 @@ begin
  return final_state=outcome;
 end $f$;
 revoke all on function iam.guard_provisioning_execution(),iam.provisioning_reviewer(uuid),api.provisioning_execution_claim(jsonb,uuid),api.provisioning_execution_finish(jsonb,uuid,uuid,text,uuid) from public,anon,authenticated,service_role;
+
+-- One independent proof and one short-lived token per execution. No secret in
+-- SQL storage; a future trusted recipient endpoint submits the SHA-256 digest.
+-- No public HTTP path, token delivery, provider update or role activation here.
+create table iam.staff_activation_tokens (
+ request_id uuid primary key references iam.staff_provisioning_execution(request_id) on delete restrict,
+ token_digest text not null unique check(token_digest ~ '^[a-f0-9]{64}$'),
+ proof_ref text not null check(proof_ref ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$'),
+ verified_by uuid not null references iam.profiles(id) on delete restrict,
+ issued_at timestamptz not null default clock_timestamp(),
+ expires_at timestamptz not null,
+ state text not null default 'issued' check(state in ('issued','claimed','password_established','uncertain','revoked')),
+ claimed_at timestamptz,
+ finished_at timestamptz,
+ check(expires_at>issued_at and expires_at<=issued_at+interval '10 minutes'),
+ check((state='issued' and claimed_at is null and finished_at is null)
+ or (state='claimed' and claimed_at is not null and finished_at is null)
+ or (state in ('password_established','uncertain') and claimed_at is not null and finished_at is not null)
+ or (state='revoked' and claimed_at is null and finished_at is not null))
+);
+alter table iam.staff_activation_tokens enable row level security;
+revoke all on iam.staff_activation_tokens from public,anon,authenticated,service_role;
+create index staff_activation_verifier_idx on iam.staff_activation_tokens(verified_by);
+create function iam.guard_activation_token() returns trigger language plpgsql set search_path='' as $f$
+begin
+ if tg_op='DELETE' then raise exception 'Activation history retained' using errcode='55000';end if;
+ if tg_op='INSERT' then
+  if new.state<>'issued' then raise exception 'Issue required' using errcode='23514';end if;
+ elsif not ((old.state='issued' and new.state in ('claimed','revoked')) or (old.state='claimed' and new.state in ('password_established','uncertain')))
+ or (to_jsonb(new)-array['state','claimed_at','finished_at']) is distinct from (to_jsonb(old)-array['state','claimed_at','finished_at'])
+ or (old.claimed_at is not null and new.claimed_at is distinct from old.claimed_at) then
+  raise exception 'Activation record immutable' using errcode='55000';
+ end if;
+ return new;
+end $f$;
+create trigger guard_activation_token before insert or update or delete on iam.staff_activation_tokens for each row execute function iam.guard_activation_token();
+create trigger no_activation_token_truncate before truncate on iam.staff_activation_tokens for each statement execute function audit.reject_mutation();
+
+-- Independent reviewer attests separately verified person and mailbox evidence.
+-- The raw secret is generated outside SQL and never appears in this function.
+create function api.provisioning_token_issue(c jsonb,req uuid,digest text,proof text) returns boolean language plpgsql set search_path='' as $f$
+declare actor uuid; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype;
+begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or not iam.provisioning_reviewer(actor) or not iam.has_permission('iam.staff_review',null) then raise exception 'Access denied' using errcode='42501';end if;
+ if coalesce(digest,'') !~ '^[a-f0-9]{64}$' or coalesce(proof,'') !~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$' then raise exception 'Invalid evidence' using errcode='22023';end if;
+ select * into j from iam.staff_provisioning_execution where request_id=req for update;
+ if j.request_id is null or j.state<>'created' then raise exception 'Request unavailable' using errcode='23514';end if;
+ select * into strict q from iam.staff_provisioning_requests where id=req;
+ if q.status<>'approved' or actor=q.requested_by or actor=j.claimed_by or actor=j.auth_user_id or not iam.provisioning_reviewer(q.reviewed_by) or not iam.provisioning_requester(q.requested_by) then raise exception 'Access denied' using errcode='42501';end if;
+ if not exists(select 1 from auth.users a where a.id=j.auth_user_id and a.email=q.email and a.email_confirmed_at is null and not a.is_anonymous and a.deleted_at is null and a.raw_app_meta_data->>'hfrf_provisioning_id'=j.correlation_id::text and not exists(select 1 from iam.profiles p where p.id=a.id or lower(btrim(p.email))=q.email)) then raise exception 'Identity unavailable' using errcode='23514';end if;
+ insert into iam.staff_activation_tokens(request_id,token_digest,proof_ref,verified_by,issued_at,expires_at) values(req,digest,proof,actor,statement_timestamp(),statement_timestamp()+interval '10 minutes');
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_activation_issued','iam','staff_activation_tokens',req,gen_random_uuid(),jsonb_build_object('state','issued'));
+ return true;
+end $f$;
+
+-- Private and deliberately unexposed. A future server endpoint must impose
+-- network/reference rate limits before invoking this high-entropy proof check.
+-- Successful claim consumes the token even if the external password call fails.
+create function api.provisioning_token_claim(req uuid,digest text) returns jsonb language plpgsql set search_path='' as $f$
+declare t iam.staff_activation_tokens%rowtype; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype;
+begin
+ if coalesce(digest,'') !~ '^[a-f0-9]{64}$' then return null;end if;
+ select * into j from iam.staff_provisioning_execution where request_id=req for update;
+ if j.request_id is null or j.state<>'created' then return null;end if;
+ select * into t from iam.staff_activation_tokens where request_id=req for update;
+ if t.request_id is null or t.state<>'issued' or t.expires_at<=clock_timestamp() or t.token_digest is distinct from digest then return null;end if;
+ select * into strict q from iam.staff_provisioning_requests where id=req;
+ if q.status<>'approved' or not iam.provisioning_reviewer(t.verified_by) or not iam.provisioning_reviewer(q.reviewed_by) or not iam.provisioning_requester(q.requested_by) then return null;end if;
+ if not exists(select 1 from auth.users a where a.id=j.auth_user_id and a.email=q.email and a.email_confirmed_at is null and not a.is_anonymous and a.deleted_at is null and a.raw_app_meta_data->>'hfrf_provisioning_id'=j.correlation_id::text and not exists(select 1 from iam.profiles p where p.id=a.id or lower(btrim(p.email))=q.email)) then return null;end if;
+ update iam.staff_activation_tokens set state='claimed',claimed_at=clock_timestamp() where request_id=req;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(null,'iam.staff_activation_claimed','iam','staff_activation_tokens',req,gen_random_uuid(),jsonb_build_object('state','claimed'));
+ return jsonb_build_object('requestId',req,'authUserId',j.auth_user_id,'correlationId',j.correlation_id,'email',q.email,'identityVerified',true);
+end $f$;
+
+create function api.provisioning_token_finish(req uuid,correlation uuid,outcome text) returns boolean language plpgsql set search_path='' as $f$
+declare t iam.staff_activation_tokens%rowtype; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype; final_state text;
+begin
+ select * into j from iam.staff_provisioning_execution where request_id=req for update;
+ if j.request_id is null or j.state<>'created' or j.correlation_id is distinct from correlation then return false;end if;
+ select * into t from iam.staff_activation_tokens where request_id=req for update;
+ if t.request_id is null or t.state<>'claimed' then return false;end if;
+ if outcome is null or outcome not in ('password_established','uncertain') then raise exception 'Invalid outcome' using errcode='22023';end if;
+ select * into strict q from iam.staff_provisioning_requests where id=req;
+ final_state:='uncertain';
+ if outcome='password_established' and iam.provisioning_reviewer(t.verified_by) and iam.provisioning_reviewer(q.reviewed_by) and iam.provisioning_requester(q.requested_by)
+ and exists(select 1 from auth.users a where a.id=j.auth_user_id and a.email=q.email and a.email_confirmed_at is not null and not a.is_anonymous and a.deleted_at is null and a.raw_app_meta_data->>'hfrf_provisioning_id'=j.correlation_id::text and not exists(select 1 from iam.profiles p where p.id=a.id or lower(btrim(p.email))=q.email)) then final_state:='password_established';end if;
+ update iam.staff_activation_tokens set state=final_state,finished_at=clock_timestamp() where request_id=req;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(null,'iam.staff_activation_recorded','iam','staff_activation_tokens',req,gen_random_uuid(),jsonb_build_object('state',final_state));
+ return final_state=outcome;
+end $f$;
+revoke all on function iam.guard_activation_token(),api.provisioning_token_issue(jsonb,uuid,text,text),api.provisioning_token_claim(uuid,text),api.provisioning_token_finish(uuid,uuid,text) from public,anon,authenticated,service_role;
 commit;
