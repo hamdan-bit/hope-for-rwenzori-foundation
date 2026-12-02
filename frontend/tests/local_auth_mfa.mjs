@@ -68,10 +68,26 @@ async function fixture(kind,role='staff_cms_author',scope=null){
  const data=checked(await client.auth.signInWithPassword({email,password}),kind+' password login');
  return {client,token:data.session.access_token,user,async loginAgain(){return checked(await client.auth.signInWithPassword({email,password}),'Local reauthentication').session.access_token;}};
 }
+// Local synthetic factors only, retained in process memory and never logged.
+// Reauthentication challenges the existing verified factor, not a new enrollment.
+const localFactors=new WeakMap();
 async function verifyMfa(f){
- const factor=checked(await f.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Local synthetic '+randomBytes(4).toString('hex')}),'TOTP enrollment');
- const challenge=checked(await f.client.auth.mfa.challenge({factorId:factor.id}),'TOTP challenge');
- const result=checked(await f.client.auth.mfa.verify({factorId:factor.id,challengeId:challenge.id,code:totp(factor.totp.secret)}),'TOTP verification');
+ let saved=localFactors.get(f);
+ if(!saved){
+  const factor=checked(await f.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Local synthetic '+randomBytes(4).toString('hex')}),'TOTP enrollment');
+  saved={id:factor.id,secret:factor.totp.secret,lastWindow:-1};
+  localFactors.set(f,saved);
+ }else{
+  const factors=checked(await f.client.auth.mfa.listFactors(),'List verified local factor');
+  assert.ok(factors.totp.some(x=>x.id===saved.id&&x.status==='verified'),'Existing verified TOTP factor required');
+ }
+ // Do not rely on replaying a used TOTP time window.
+ if(Math.floor(Date.now()/30000)<=saved.lastWindow){
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,(saved.lastWindow+1)*30000-Date.now()+1000)));
+ }
+ const challenge=checked(await f.client.auth.mfa.challenge({factorId:saved.id}),'TOTP challenge');
+ saved.lastWindow=Math.floor(Date.now()/30000);
+ const result=checked(await f.client.auth.mfa.verify({factorId:saved.id,challengeId:challenge.id,code:totp(saved.secret)}),'TOTP verification');
  assert.equal(JSON.parse(Buffer.from(result.access_token.split('.')[1],'base64url')).aal,'aal2');
  return result.access_token;
 }
