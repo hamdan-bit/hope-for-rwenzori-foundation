@@ -41,12 +41,28 @@ export async function verifyProvisioning({fixture,verifyMfa,gateway,sql,checked,
  const q2=(await act(at,'f0132_propose',{...req,email:second})).data.id;
  const row2=(await act(rt,'f0132_list')).data.find(r=>r.id===q2);
  await act(rt,'f0132_decide',{id:q2,fingerprint:row2.fingerprint,verified:true,decision:'rejected'});
+ // Concurrent identical submissions must serialize and leave exactly one request.
+ const third='provision-'+randomUUID()+'@example.invalid';
+ const submit=()=>fetch(base+'/functions/v1/hfrf-service/admin',{method:'POST',headers:{Authorization:'Bearer '+at,'Content-Type':'application/json'},body:JSON.stringify({action:'f0132_propose',args:{...req,email:third}}),redirect:'error',signal:AbortSignal.timeout(25000)});
+ const responses=await Promise.all([submit(),submit()]);
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+ const thirdRows=(await act(rt,'f0132_list')).data.filter(r=>r.email===third);
+ assert.equal(thirdRows.length,1);
+ const row3=thirdRows[0];
+ // A revoked requester may not obtain a later approval on an old request.
+ sql("update iam.user_roles set revoked_at=now() where user_id='"+admin.user.id+"' and role_id=(select id from iam.roles where code='staff_platform_admin') and revoked_at is null;");
+ await act(at,'f0132_list',{},403);
+ await act(rt,'f0132_decide',{id:row3.id,fingerprint:row3.fingerprint,verified:true,decision:'approved'},409);
+ await act(rt,'f0132_decide',{id:row3.id,fingerprint:row3.fingerprint,verified:true,decision:'rejected'});
+
  sql(`do $uat$ begin
- if exists(select 1 from auth.users where lower(email) in ('${email}','${second}')) or exists(select 1 from iam.profiles where lower(email) in ('${email}','${second}')) then raise exception 'Request created identity';end if;
+ if exists(select 1 from auth.users where lower(email) in ('${email}','${second}','${third}')) or exists(select 1 from iam.profiles where lower(email) in ('${email}','${second}','${third}')) then raise exception 'Request created identity';end if;
  if (select count(*) from audit.activity_logs where entity_schema='iam' and entity_table='staff_provisioning_requests' and entity_id='${id}')<>2 then raise exception 'Audit missing';end if;
  begin update iam.staff_provisioning_requests set display_name='tamper' where id='${id}';raise exception 'Request mutation accepted';exception when sqlstate '55000' then null;end;
+ begin delete from iam.staff_provisioning_requests where id='${id}';raise exception 'Request deletion accepted';exception when sqlstate '55000' then null;end;
+ if exists(select 1 from pg_class c where c.oid='iam.staff_provisioning_requests'::regclass and (not c.relrowsecurity or has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))) then raise exception 'Provisioning ACL invalid';end if;
  if exists(select 1 from communications.delivery_events) or exists(select 1 from config.integration_settings) or exists(select 1 from config.feature_flags) then raise exception 'Restricted integrations changed';end if;
  end $uat$;`);
  for(const f of [admin,reviewer,ordinary])checked(await f.client.auth.signOut({scope:'global'}),'Provisioning signout');
- console.log('HFRF_F01312_REQUEST_LOCAL mfa=pass collision=pass role=pass scope=pass duplicate=pass independent=pass replay=pass audit=pass no_auth_creation=pass no_delivery=pass');
+ console.log('HFRF_F01312_REQUEST_LOCAL mfa=pass collision=pass role=pass scope=pass duplicate=pass concurrency=pass requester_revocation=pass independent=pass replay=pass audit=pass no_auth_creation=pass no_delivery=pass');
 }
