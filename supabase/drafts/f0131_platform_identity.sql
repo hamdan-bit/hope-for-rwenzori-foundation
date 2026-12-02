@@ -64,6 +64,7 @@ create function iam.staff_change_state(u uuid) returns text language sql stable 
   'auth',(select jsonb_build_array(a.email,a.email_confirmed_at,a.is_anonymous,a.deleted_at,a.banned_until) from auth.users a where a.id=u),
   'profile',(select jsonb_build_array(p.account_kind,p.status,p.display_name,p.email) from iam.profiles p where p.id=u),
   'assignments',coalesce((select jsonb_agg(jsonb_build_array(ur.id,ur.role_id,ur.scope_id,ur.valid_until,ur.revoked_at) order by ur.id) from iam.user_roles ur where ur.user_id=u),'[]'::jsonb),
+  'role_catalog',(select jsonb_agg(jsonb_build_array(r.id,r.code,r.is_system,p.id,p.code,p.requires_mfa,p.allowed_scope_kinds) order by r.id,p.id) from iam.roles r join iam.role_permissions rp on rp.role_id=r.id join iam.permissions p on p.id=rp.permission_id),
   'last_decision',(select max(q.reviewed_at) from iam.staff_change_requests q where q.target_user=u and q.status='approved')
  ))
 $f$;
@@ -73,7 +74,7 @@ declare k iam.account_kind; st iam.account_status; scope_kinds iam.scope_kind[];
 begin
  if u is null or not exists(select 1 from auth.users a where a.id=u and a.email is not null and a.email_confirmed_at is not null and not a.is_anonymous and a.deleted_at is null and (a.banned_until is null or a.banned_until<=now())) then
   raise exception 'Confirmed eligible identity required' using errcode='23514'; end if;
- if exists(select 1 from iam.user_roles ur join iam.roles r on r.id=ur.role_id where ur.user_id=u and r.code in ('staff_platform_admin','staff_platform_reviewer')) then
+ if exists(select 1 from iam.user_roles ur join iam.roles r on r.id=ur.role_id join iam.role_permissions rp on rp.role_id=r.id join iam.permissions p on p.id=rp.permission_id where ur.user_id=u and (r.code in ('staff_platform_admin','staff_platform_reviewer') or p.code like 'iam.%')) then
   raise exception 'Owner-managed identity' using errcode='42501'; end if;
  select account_kind,status into k,st from iam.profiles where id=u;
  if op='onboard' then
