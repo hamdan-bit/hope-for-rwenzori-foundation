@@ -1,4 +1,4 @@
-import Link from "next/link";
+import {MotionLink as Link} from "@/components/ui/motion-link";
 import {Brand} from "@/components/brand";
 import {ThemeToggle} from "@/components/theme";
 import type {Metadata} from "next";
