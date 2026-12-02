@@ -30,6 +30,13 @@ with sync_playwright() as p:
                         assert sections.last.evaluate("(el)=>getComputedStyle(el).animationName")=="none"
                         assert sections.last.evaluate("(el)=>getComputedStyle(el).opacity")=="1"
                         assert page.locator(".hfrf-page-enter").evaluate("(el)=>getComputedStyle(el).animationName")=="none"
+                    menu=page.get_by_label("Open navigation",exact=True)
+                    menu.press("Enter")
+                    panel=page.get_by_role("navigation",name="Mobile navigation")
+                    expect(panel).to_be_visible()
+                    assert panel.evaluate("(e)=>getComputedStyle(e).animationName")==("none" if motion=="reduce" else "hfrf-menu-enter")
+                    menu.press("Enter")
+                    expect(panel).to_be_hidden()
                     page.get_by_role("link",name="All campaigns",exact=True).click()
                     page.wait_for_url("**/campaigns")
                     expect(page.locator(".hfrf-route-progress")).to_be_hidden()
@@ -53,7 +60,41 @@ with sync_playwright() as p:
                         assert button.evaluate("(e)=>getComputedStyle(e,'::before').animationName")=="none"
                     expect(button).to_be_enabled(timeout=10000)
                     expect(button).not_to_have_attribute("data-form-pending","true")
+                    toast=page.get_by_role("complementary",name="Action feedback")
+                    expect(toast).to_be_visible()
+                    expect(toast).to_have_attribute("data-kind","success")
+                    expect(page.get_by_role("status").filter(has_text="Sample saved.")).to_be_visible()
+                    if motion=="reduce":
+                        assert toast.evaluate("(e)=>getComputedStyle(e).animationName")=="none"
+                    page.get_by_role("button",name="Dismiss action feedback").click()
+                    expect(toast).to_be_hidden()
+                    expect(page.get_by_role("status").filter(has_text="Sample saved.")).to_be_visible()
+                    page.get_by_role("button",name="Reject sample").click()
+                    expect(toast).to_have_attribute("data-kind","error",timeout=10000)
+                    expect(page.get_by_role("alert").filter(has_text="Sample action rejected.")).to_be_visible()
+                    page.get_by_role("button",name="Dismiss action feedback").click()
+                    page.goto(BASE+"/uat08-fixtures/staff",wait_until="networkidle")
+                    opener=page.get_by_role("button",name="Open workspace navigation")
+                    opener.click()
+                    drawer=page.get_by_role("dialog",name="Workspace navigation")
+                    expect(drawer).to_be_visible()
+                    expect(drawer.get_by_role("button",name="Close navigation")).to_be_focused()
+                    assert drawer.evaluate("(e)=>getComputedStyle(e).animationName")==("none" if motion=="reduce" else "hfrf-drawer-enter")
+                    page.keyboard.press("Escape")
+                    expect(drawer).to_be_hidden()
+                    expect(opener).to_be_focused()
+                    chart=page.get_by_role("img",name="2026-11-20: 0 recorded changes",exact=False)
+                    expect(chart).to_be_visible()
+                    assert chart.locator(".hfrf-chart-bar").count()==7
+                    assert chart.locator(".hfrf-chart-bar").last.evaluate("(e)=>getComputedStyle(e).animationName")==("none" if motion=="reduce" else "hfrf-chart-grow")
+                    region=page.get_by_role("region",name="Authorized content revisions scrollable table")
+                    expect(region).to_be_visible()
+                    assert region.get_by_role("table").get_attribute("class").find("hfrf-data-table")>=0
+                    page.get_by_label("Search",exact=True).fill("Synthetic revision 12")
+                    expect(region.get_by_role("row")).to_have_count(2)
+                    page.get_by_label("Search",exact=True).fill("")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 context.close()
     finally:
         browser.close()
-print("HFRF_UI_MOTION "+("public_reveal=pass reduced_motion=pass mobile_overflow=pass navigation=pass themes=pass" if mode=="public" else "real_pending_navigation=pass real_form_pending=pass submit_lock=pass progress_cleanup=pass reduced_motion=pass themes=pass"))
+print("HFRF_UI_MOTION "+("public_reveal=pass reduced_motion=pass mobile_overflow=pass navigation=pass themes=pass disclosure=pass" if mode=="public" else "real_pending_navigation=pass real_form_pending=pass submit_lock=pass progress_cleanup=pass reduced_motion=pass themes=pass toast_success=pass toast_error=pass toast_dismiss=pass drawer_focus=pass table_filter=pass chart_motion=pass"))

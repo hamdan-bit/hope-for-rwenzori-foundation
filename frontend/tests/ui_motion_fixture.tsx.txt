@@ -1,12 +1,12 @@
 // Copied only into disposable CI build. No real data or provider calls.
 import {notFound} from "next/navigation";
 import {MotionLink} from "@/components/ui/motion-link";
-import {Button} from "@/components/ui/button";
+import {FeedbackFixture} from "./feedback";
 export const dynamic="force-dynamic";
 export default async function MotionFixture({params}:{params:Promise<{step:string}>}){
  const {step}=await params;
  if(step!=="start"&&step!=="next")notFound();
  if(step==="next")await new Promise(resolve=>setTimeout(resolve,1600));
- async function saveSample(){"use server";await new Promise(resolve=>setTimeout(resolve,1600));}
- return <main className="container-shell py-8"><h1>{step==="next"?"Sample workspace ready":"Sample start"}</h1>{step==="start"?<MotionLink prefetch={false} href="/ui-motion-fixture/next">Open sample workspace</MotionLink>:<form action={saveSample}><Button type="submit">Save sample</Button></form>}</main>;
+ async function saveSample(_: {message?:string},form:FormData){"use server";await new Promise(resolve=>setTimeout(resolve,1600));return {message:form.get("kind")==="error"?"Sample action rejected.":"Sample saved."};}
+ return <main className="container-shell py-8"><h1>{step==="next"?"Sample workspace ready":"Sample start"}</h1>{step==="start"?<MotionLink prefetch={false} href="/ui-motion-fixture/next">Open sample workspace</MotionLink>:<FeedbackFixture action={saveSample}/>}</main>;
 }

@@ -1,0 +1,8 @@
+"use client";
+import {useActionState} from "react";
+import {Button} from "@/components/ui/button";
+import {ActionFeedback} from "@/components/ui/action-feedback";
+export function FeedbackFixture({action}:{action:(state:{message?:string},form:FormData)=>Promise<{message?:string}>}){
+ const [state,submit,pending]=useActionState(action,{});
+ return <form action={submit} className="space-y-3"><Button type="submit" name="kind" value="success">Save sample</Button><Button type="submit" name="kind" value="error">Reject sample</Button><ActionFeedback message={state.message} kind={state.message==="Sample action rejected."?"error":"success"} pending={pending}/></form>;
+}
