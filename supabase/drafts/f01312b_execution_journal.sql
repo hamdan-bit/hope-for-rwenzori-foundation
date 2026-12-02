@@ -44,10 +44,12 @@ begin
  if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
  actor:=auth.uid();
  if actor is null or not iam.provisioning_requester(actor) or not iam.has_permission('iam.staff_request',null) then raise exception 'Access denied' using errcode='42501';end if;
+ select * into q from iam.staff_provisioning_requests where id=req;
+ if q.id is null then raise exception 'Request unavailable' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended(q.email,13012));
  select * into q from iam.staff_provisioning_requests where id=req for update;
  if q.id is null or q.status<>'approved' or q.requested_by<>actor or q.reviewed_by=actor or not iam.provisioning_reviewer(q.reviewed_by) then raise exception 'Request unavailable' using errcode='42501';end if;
  if exists(select 1 from iam.staff_provisioning_execution where request_id=req) then raise exception 'Already claimed' using errcode='23514';end if;
- perform pg_advisory_xact_lock(hashtextextended(q.email,13012));
  if iam.provisioning_material(q.email,q.role_id,q.scope_id) is distinct from q.state_hash or api.fingerprint(jsonb_build_array(q.email,q.display_name,q.role_id,q.scope_id,q.approval_ref,q.state_hash,q.requested_by)) is distinct from q.fingerprint then raise exception 'Request changed' using errcode='23514';end if;
  insert into iam.staff_provisioning_execution(request_id,claimed_by) values(req,actor) returning * into j;
  insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_provisioning_claimed','iam','staff_provisioning_execution',req,gen_random_uuid(),jsonb_build_object('state','claimed'));
