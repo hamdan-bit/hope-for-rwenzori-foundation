@@ -64,3 +64,21 @@ export async function establishProvisionedPassword({requestId,token,password,cla
  // staff activation must follow; never present password setup as activation.
  return {status:state};
 }
+
+// Private recovery adapter; claim must validate independent approval, identity
+// evidence, original verified MFA factors and rate limits, and fence the target.
+// No HTTP route yet. Do not change email, metadata, MFA factors or roles.
+export async function resetProvisionedPassword({requestId,token,password,claim,updateUser,finish}){
+ if(!validId(requestId)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)||typeof password!=='string'||password.length<15||password.length>128||new TextEncoder().encode(password).length>72)return {status:'denied'};
+ let row;
+ try{row=await claim({requestId,digest:await activationDigest(token)});}catch{return {status:'unavailable'};}
+ if(!row)return {status:'denied'};
+ if(row.requestId!==requestId||!validId(row.authUserId)||!validId(row.correlationId)||!validId(row.identityCorrelation)||!validEmail(row.email)||row.identityVerified!==true)return {status:'uncertain'};
+ let response;
+ try{response=await updateUser(row.authUserId,{password});}catch{response=null;}
+ const u=response?.data?.user;
+ const matched=!response?.error&&u?.id===row.authUserId&&u.email===row.email&&u.app_metadata?.hfrf_provisioning_id===row.identityCorrelation&&typeof u.email_confirmed_at==='string'&&u.email_confirmed_at.length>0&&u.is_anonymous===false;
+ const state=matched?'password_reset':'uncertain';
+ try{if(await finish({requestId,correlationId:row.correlationId,state})!==true)return {status:'uncertain'};}catch{return {status:'uncertain'};}
+ return {status:state};
+}
