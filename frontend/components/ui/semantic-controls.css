@@ -58,3 +58,11 @@ select.hfrf-select:focus-visible{border-color:var(--selection-focus);outline-col
  .hfrf-picker-arrow{border-block-start-color:ButtonText}
  .hfrf-picker-menu li[data-active=true]{outline:2px solid Highlight;outline-offset:-2px}
 }
+
+/* Native reference selector + integrated search: only the select submits data. */
+.hfrf-reference-control{min-width:0}
+.hfrf-reference-control[data-searchable=true] .hfrf-reference-search>input{border-end-start-radius:0;border-end-end-radius:0;background:var(--card)}
+.hfrf-reference-control[data-searchable=true]>select{margin-block-start:-1px;border-start-start-radius:0;border-start-end-radius:0}
+.hfrf-reference-control[data-searchable=true] .hfrf-reference-search:focus-within{position:relative;z-index:1}
+.hfrf-reference-control .hfrf-reference-search>input:focus-visible{outline-color:var(--selection-focus)}
+.hfrf-reference-control>select:focus-visible{position:relative;z-index:1}
