@@ -38,3 +38,52 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var
 
 /* Interactive boundaries must remain discernible; decorative card borders stay subtle. */
 :where(input:not([type=hidden]),select,textarea,button.border,a.border,summary.border){border-color:var(--control-border)}
+
+/* HFRF motion: Figma button-state guidance [S1]; FreeFrontend loading,
+   skeleton, page-transition and reveal patterns [S2]. Original CSS. */
+:root{--motion-fast:140ms;--motion-normal:220ms;--motion-reveal:320ms;--motion-ease:cubic-bezier(.2,.75,.25,1)}
+@keyframes hfrf-enter{from{transform:translateY(5px)}to{transform:translateY(0)}}
+@keyframes hfrf-spin{to{transform:rotate(360deg)}}
+@keyframes hfrf-shimmer{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+@keyframes hfrf-progress{from{transform:translateX(-110%)}to{transform:translateX(440%)}}
+@keyframes hfrf-reveal{from{transform:translateY(12px)}to{transform:translateY(0)}}
+.hfrf-page-enter{min-width:0;animation:hfrf-enter var(--motion-normal) var(--motion-ease)}
+.hfrf-spinner{display:inline-block;flex:none;width:1em;height:1em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:hfrf-spin .7s linear infinite;vertical-align:-.12em}
+.hfrf-link-indicator{display:none}
+.hfrf-link-indicator[data-pending=true]{display:inline-flex;margin-inline-start:.4em;align-items:center;color:inherit}
+.hfrf-route-progress{display:none;position:fixed;inset-block-start:0;inset-inline:0;height:3px;overflow:hidden;z-index:100;pointer-events:none;background:var(--accent)}
+body:has(.hfrf-link-indicator[data-pending=true], [data-hfrf-loading]) .hfrf-route-progress{display:block}
+.hfrf-route-progress::before{content:"";display:block;width:25%;height:100%;background:var(--primary);animation:hfrf-progress 1.15s linear infinite}
+.hfrf-skeleton{position:relative;overflow:hidden}
+.hfrf-skeleton::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent,var(--card),transparent);opacity:.6;animation:hfrf-shimmer 1.35s ease-in-out infinite}
+[data-slot=button]{min-height:44px;transition:transform var(--motion-fast) var(--motion-ease)}
+[data-slot=button]:active:not(:disabled):not([aria-disabled=true]){transform:scale(.98)}
+[data-slot=button][data-form-pending=true]::before{content:"";display:inline-block;flex:none;width:1em;height:1em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:hfrf-spin .7s linear infinite}
+[data-slot=button][data-form-pending=true]{cursor:progress}
+.hfrf-nav-link{transition:transform var(--motion-fast) var(--motion-ease)}
+.hfrf-workspace{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.hfrf-workspace [data-slot=card]{box-shadow:0 2px 8px -5px rgb(0 0 0/.22)}
+/* Progressive enhancement: content remains visible without animation support. */
+@supports(animation-timeline:view()){
+ .hfrf-scroll-reveal{animation:hfrf-reveal var(--motion-reveal) var(--motion-ease) both;animation-timeline:view();animation-range:entry 0% entry 65%}
+ .hfrf-scroll-reveal:focus-within{animation:none;opacity:1;transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+ .hfrf-page-enter,.hfrf-scroll-reveal,.hfrf-skeleton::after,.hfrf-spinner,[data-slot=button][data-form-pending=true]::before{animation:none!important;transform:none!important;opacity:1}
+ .hfrf-skeleton::after{display:none}
+ .hfrf-route-progress::before{animation:none;transform:none;width:100%}
+ [data-slot=button]:active{transform:none!important}
+}
+
+/* Modern feedback without moving text out of its readable contrast range. */
+.hfrf-interactive-card{transition:transform var(--motion-normal) var(--motion-ease)}
+@media(hover:hover) and (pointer:fine){.hfrf-interactive-card:hover{transform:translateY(-3px)}}
+.hfrf-interactive-card:focus-within{transform:none}
+.hfrf-workspace [data-slot=card]{border-radius:1rem}
+.hfrf-workspace h1{font-size:clamp(1.65rem,2.5vw,2rem)}
+.hfrf-workspace .hfrf-nav-link[aria-current=page]{box-shadow:inset 3px 0 0 var(--gold)}
+.hfrf-donor-jump{min-height:44px;display:inline-flex;align-items:center}
+.hfrf-link-indicator{inline-size:1em;flex-shrink:0}
+.hfrf-link-indicator[data-pending=true]{animation:hfrf-link-wait .12s linear both}
+@keyframes hfrf-link-wait{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.hfrf-interactive-card,.hfrf-interactive-card:hover,.hfrf-link-indicator{transform:none!important;animation:none!important;transition:none!important}}

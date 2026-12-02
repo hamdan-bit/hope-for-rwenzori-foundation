@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
-import Link from "next/link";
+import {MotionLink as Link} from "@/components/ui/motion-link";
 import {ArrowLeft,ArrowRight,Pause,Play} from "lucide-react";
 import type {SlideView} from "@/lib/public-model";
 export function PublicCarousel({slides,fallbackTitle,fallbackSummary}:{slides:SlideView[];fallbackTitle:string;fallbackSummary:string}){
