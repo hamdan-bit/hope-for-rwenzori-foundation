@@ -181,3 +181,9 @@ body:has(.hfrf-link-indicator[data-pending=true], [data-hfrf-loading]) .hfrf-rou
 .hfrf-intake-notice{padding:.8rem;border-inline-start:3px solid var(--primary);border-radius:.5rem;background:var(--muted)}
 .hfrf-footer-link{display:flex;min-height:44px;align-items:center;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.hfrf-slide-copy,.hfrf-slide-image{animation:none!important;transform:none!important}}
+
+.hfrf-get-involved a:focus-visible,.hfrf-featured-hero a:focus-visible,.hfrf-featured-hero button:focus-visible{outline-color:currentColor}
+.hfrf-featured-hero a:focus-visible{outline-offset:3px}
+.hfrf-hero-copy a{overflow-wrap:anywhere}
+.hfrf-public-card .hfrf-public-text-link:focus-visible{outline-offset:2px}
+.hfrf-featured-hero:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
