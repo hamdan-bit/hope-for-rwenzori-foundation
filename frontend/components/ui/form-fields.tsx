@@ -1,5 +1,6 @@
 import type {ComponentProps,ReactNode} from "react";
 import {cn} from "@/lib/utils";
+import "./semantic-controls.css";
 const field="min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60";
 export function Input({className,...p}:ComponentProps<"input">){return <input className={cn(field,className)} {...p}/>;}
 export function Select({className,...p}:ComponentProps<"select">){return <select className={cn(field,"hfrf-select",className)} {...p}/>;}
