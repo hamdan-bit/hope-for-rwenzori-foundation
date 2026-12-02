@@ -14,7 +14,7 @@ export function AdminShell({children,staff}:{children:React.ReactNode;staff:Staf
  const path=usePathname(),[open,setOpen]=useState(false);
  const drawer=useRef<HTMLDialogElement>(null),opener=useRef<HTMLButtonElement>(null),closer=useRef<HTMLButtonElement>(null);
  const current=path==="/admin"?"overview":path.split("/")[2];
- const currentWorkspace=workspace(current);
+ const currentWorkspace=current?workspace(current):undefined;
  function closeNavigation(){drawer.current?.close();}
  function openNavigation(){const d=drawer.current;if(!d||d.open)return;d.showModal();setOpen(true);closer.current?.focus();}
  useEffect(()=>{
