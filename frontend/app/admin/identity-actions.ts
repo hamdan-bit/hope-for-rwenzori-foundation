@@ -19,11 +19,19 @@ export async function identityAction(_:IdentityState,f:FormData):Promise<Identit
   if(scope&&!uuid.test(scope))return bad;
   if(op==="onboard"?!name||name.length>120:!!name)return bad;
   Object.assign(args,{target_user:target,operation:op,role:role||null,scope_id:scope||null,display_name:name||null,approval_ref:ref});
+ }else if(a==="f0132_propose"&&hasPermission(staff,"iam.staff_request")&&staff.roles.some(r=>r.code==="staff_super_admin"&&r.scope_id===null)&&staff.roles.some(r=>r.code==="staff_platform_admin"&&r.scope_id===null)){
+  const email=value(f,"email").toLowerCase(),name=value(f,"display_name"),role=value(f,"role"),scope=value(f,"scope_id"),ref=value(f,"approval_ref");
+  if(email.length>254||!/^\S+@\S+\.\S+$/.test(email)||!name||name.length>120||!/^staff_[a-z0-9_]{1,73}$/.test(role)||["staff_super_admin","staff_platform_admin","staff_platform_reviewer"].includes(role)||scope&&!uuid.test(scope)||! /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(ref))return bad;
+  Object.assign(args,{email,display_name:name,role,scope_id:scope||null,approval_ref:ref});
+ }else if(a==="f0132_decide"&&hasPermission(staff,"iam.staff_review")&&!staff.roles.some(r=>["staff_super_admin","staff_platform_admin"].includes(r.code))){
+  const id=value(f,"id"),fingerprint=value(f,"fingerprint"),decision=value(f,"decision");
+  if(!uuid.test(id)||!/^[a-f0-9]{64}$/.test(fingerprint)||!["approved","rejected"].includes(decision))return bad;
+  Object.assign(args,{id,fingerprint,decision});
  }else if(a==="f013_decide"&&hasPermission(staff,"iam.staff_review")){
   const id=value(f,"id"),fingerprint=value(f,"fingerprint"),decision=value(f,"decision");
   if(!uuid.test(id)||!/^[a-f0-9]{64}$/.test(fingerprint)||!["approved","rejected"].includes(decision))return bad;
   Object.assign(args,{id,fingerprint,decision});
  }else return bad;
  const r=await cmsRequest<{id:string}>(a,args);if(!r?.id)return bad;
- revalidatePath("/admin/users");return {message:a==="f013_propose"?"Request recorded for independent review.":"Review decision recorded."};
+ revalidatePath("/admin/users");return {message:["f013_propose","f0132_propose"].includes(a)?"Request recorded for independent review.":a==="f0132_decide"?"Decision recorded. No account has been created.":"Review decision recorded."};
 }
