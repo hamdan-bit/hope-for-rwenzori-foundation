@@ -69,7 +69,7 @@ async function fixture(kind,role='staff_cms_author',scope=null){
  return {client,token:data.session.access_token,user,async loginAgain(){return checked(await client.auth.signInWithPassword({email,password}),'Local reauthentication').session.access_token;}};
 }
 async function verifyMfa(f){
- const factor=checked(await f.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Local synthetic'}),'TOTP enrollment');
+ const factor=checked(await f.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Local synthetic '+randomBytes(4).toString('hex')}),'TOTP enrollment');
  const challenge=checked(await f.client.auth.mfa.challenge({factorId:factor.id}),'TOTP challenge');
  const result=checked(await f.client.auth.mfa.verify({factorId:factor.id,challengeId:challenge.id,code:totp(factor.totp.secret)}),'TOTP verification');
  assert.equal(JSON.parse(Buffer.from(result.access_token.split('.')[1],'base64url')).aal,'aal2');
