@@ -9,6 +9,9 @@ import {ActivityChart,ActivityFeed} from "@/components/admin/activity";
 import {ContentTable} from "@/components/admin/content-table";
 import {ErrorState,EmptyState,DashboardSkeleton} from "@/components/admin/states";
 import {ProfileForm} from "@/components/donor-forms";
+import {PublicHeader,PublicFooter} from "@/components/public-shell";
+import {CampaignCards,ContentCards,SectionTitle,Empty} from "@/components/content";
+import {IntakeForm} from "@/components/public-intake";
 import {PublicCarousel} from "@/components/public-carousel";
 import {ThemeToggle} from "@/components/theme";
 import {Select} from "@/components/ui/form-fields";
@@ -22,6 +25,14 @@ const staff:Staff={status:"ready",display_name:"Synthetic presentation fixture",
 const rows:ContentRow[]=Array.from({length:12},(_,i)=>({id:"fixture-"+i,title:"Synthetic revision "+String(i+1).padStart(2,"0"),kind:"page",status:i%2===0?"draft":"in_review",version_no:1,updated_at:"2026-11-28T00:00:00Z",relationship:"own"}));
 export default async function Page({params}:{params:Promise<{kind:string}>}){
  const {kind}=await params;
+ if(kind==="public-content"){
+  // Local illustrative data only. No publication identifiers, outbound requests or actual records.
+  const picture="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='800'%20height='600'%3E%3Crect%20width='800'%20height='600'%20fill='%23176444'/%3E%3C/svg%3E";
+  return <><PublicHeader blocks={[{kind:"nav_link",position:0,link_label:"Programmes",link_url:"/programmes"}]}/><main id="main-content" tabIndex={-1} className="container-shell space-y-8 py-6"><h1 className="sr-only">Synthetic public content</h1><PublicCarousel fallbackTitle="Synthetic public content" fallbackSummary="Test only" slides={[{headline:"Synthetic feature one",description:"Illustrative approved content",desktop:picture,mobile:picture},{headline:"Synthetic feature two",description:"Second local feature",desktop:picture,mobile:picture}]}/>
+  <section><SectionTitle kicker="Test" title="Synthetic campaigns"/><CampaignCards items={[{slug:"synthetic-one",title:"Synthetic confirmed campaign",summary:"Test only",currency:"UGX",minor_unit:0,raised_minor:"9007199254740993",target_minor:"18014398509481986",progress_available:true},{slug:"synthetic-two",title:"Synthetic unavailable campaign",summary:"Test only",currency:"UGX",minor_unit:0,progress_available:false}]}/></section>
+  <section><SectionTitle kicker="Test" title="Synthetic programmes"/><ContentCards items={[{kind:"page",slug:"synthetic",route:"/programmes",title:"Synthetic programme",summary:"Illustrative content only"},{kind:"page",slug:"long",route:"/programmes",title:"Synthetic"+"LongTitle".repeat(12),summary:"Illustrative content only"}]}/></section>
+  <Empty result={{status:"unavailable"}} label="reports"/><IntakeForm kind="subscribe"/></main><PublicFooter/></>;
+ }
  if(kind==="overview"||kind==="overview-empty")return <AdminShell staff={staff}><OverviewWorkspace staff={staff} d={kind==="overview-empty"?null:{activity:[],activity_days:Array.from({length:7},(_,i)=>({day:"2026-11-"+String(20+i),count:i})),content_counts:{own_drafts:6,own_in_review:6,review_queue:null,total_visible:12},content_rows:rows}}/></AdminShell>;
  if(kind==="finance"){const s:Staff={...staff,permissions:[{code:"finance.budget",scope_id:null},{code:"finance.budget_approve",scope_id:null}]};return <AdminShell staff={s}><FinanceWorkspace module="budgets" title="Budgets" staff={s} data={{budgets:[],budget_lines:[],funds:[],accounts:[],periods:[]}} period={null}/></AdminShell>;}
  if(kind==="operations"){const s:Staff={...staff,permissions:[{code:"operations.manage",scope_id:null}]};return <AdminShell staff={s}><OperationsWorkspace module="programmes" name="Programmes" staff={s} data={{programmes:[{id:"synthetic-programme",name:"Synthetic programme",status:"draft",code:"SYNTHETIC"}]}}/></AdminShell>;}

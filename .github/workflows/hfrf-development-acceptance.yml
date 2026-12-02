@@ -52,6 +52,7 @@ jobs:
           done
           python3 tests/local_browser_smoke.py
           python3 tests/local_ui_motion.py
+          python3 tests/local_ui_public.py public
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_accessibility_audit.py
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_uat08_browser.py public
       - name: Isolated synthetic workspace browser assessment
@@ -81,6 +82,7 @@ jobs:
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_uat08_browser.py fixtures
           python3 tests/local_ui_motion.py fixtures
           python3 tests/local_ui_workspace.py
+          python3 tests/local_ui_public.py fixtures
           test ! -e app/ui-motion-fixture
           test ! -e app/uat08-fixtures
           kill "$server"
