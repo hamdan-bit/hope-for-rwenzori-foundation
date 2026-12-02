@@ -61,6 +61,26 @@ function totp(secret){
 }
 async function gateway(path,token,body,expected){
  const res=await fetch(base+'/functions/v1/hfrf-service'+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(25000)});
+ if(path==='/session'&&res.status===500&&expected===200&&token){
+  // Never retry a failed test or hide an HTTP 500. Capture only fixed
+  // diagnostic labels from an independent local Auth+DB read.
+  let outcome='unavailable';
+  try{
+   const user=await admin.auth.getUser(token);
+   if(user.error||!user.data.user)outcome='auth_rejected';
+   else{
+    const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());
+    if(claims.sub!==user.data.user.id)outcome='identity_mismatch';
+    else{
+     const safeClaims={sub:claims.sub,session_id:claims.session_id,role:claims.role,aal:claims.aal,is_anonymous:claims.is_anonymous===true};
+     const literal="'"+JSON.stringify(safeClaims).replaceAll("'","''")+"'";
+     const status=readSql("select to_jsonb(api.staff_session("+literal+"::jsonb)->>'status');");
+     outcome=['ready','mfa_required'].includes(status)?'db_'+status:'db_other';
+    }
+   }
+  }catch{outcome='diagnostic_failed';}
+  console.log('HFRF_SESSION_HTTP_500 diagnostic='+outcome);
+ }
  assert.equal(res.status,expected,path+' HTTP status');
  assert.ok(res.headers.get('cache-control')?.includes('no-store'),path+' cache control');
  return await res.json();
