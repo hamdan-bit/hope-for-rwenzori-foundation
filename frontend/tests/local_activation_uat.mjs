@@ -1,0 +1,81 @@
+// Actual local Supabase Auth/TOTP + private SQL primitives. No new hosted route.
+// Only the disposable CI harness supplies claims from genuinely verified JWTs.
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {executeProvisioning,activationMaterial,establishProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
+export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,checked,base,admin,newClient}){
+ assert.equal(process.env.CI,'true');assert.equal(base,'http://127.0.0.1:54321');
+ const requester=await fixture('staff','staff_super_admin'), reviewer=await fixture('staff','staff_platform_reviewer');
+ sql("insert into iam.user_roles(user_id,role_id) select '"+requester.user.id+"',id from iam.roles where code='staff_platform_admin';");
+ const at=await verifyMfa(requester),rt=await verifyMfa(reviewer);
+ const lit=v=>"'"+String(v).replaceAll("'","''")+"'";
+ const id=v=>{assert.match(v,/^[a-f0-9-]{36}$/);return lit(v)+'::uuid';};
+ const claims=async token=>{
+  const u=checked(await admin.auth.getUser(token),'Verify disposable identity').user;
+  const c=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());
+  assert.equal(c.sub,u.id);return lit(JSON.stringify(c))+'::jsonb';
+ };
+ const ac=await claims(at),rc=await claims(rt);
+ const call=(token,action,args={},status=200)=>gateway('/admin',token,{action,args},status);
+ const q=(fn,...args)=>readSql('select api.'+fn+'('+args.join(',')+');');
+ const equalStatus=(r,s)=>assert.equal(r.status,s);
+ async function prepare(){
+  const email='activation-'+randomUUID()+'@example.invalid';
+  const req=(await call(at,'f0132_propose',{email,display_name:'Synthetic activation recipient',role:'staff_cms_author',scope_id:null,approval_ref:'F01312B-LOCAL',verified:true})).data.id;
+  const row=(await call(rt,'f0132_list')).data.find(x=>x.id===req);
+  await call(rt,'f0132_decide',{id:req,fingerprint:row.fingerprint,decision:'approved',verified:true});
+  let created;
+  const result=await executeProvisioning({requestId:req,claim:async()=>q('provisioning_execution_claim',ac,id(req)),createUser:async attrs=>{const r=await admin.auth.admin.createUser(attrs);created=r.data?.user;return r;},finish:async r=>q('provisioning_execution_finish',ac,id(req),id(r.correlationId),lit(r.state),r.authUserId?id(r.authUserId):'null::uuid')});
+  equalStatus(result,'created');assert.ok(created?.id);assert.equal(created.email,email);assert.ok(!created.email_confirmed_at);
+  const replay=await executeProvisioning({requestId:req,claim:async()=>q('provisioning_execution_claim',ac,id(req)),createUser:async()=>{throw Error('Duplicate provider call');},finish:async()=>false});assert.notEqual(replay.status,'created');
+  const material=await activationMaterial();
+  assert.equal(q('provisioning_token_issue',rc,id(req),lit(material.digest),lit('LOCAL-PERSON-MAILBOX-PROOF')),true);
+  return {req,email,created,material};
+ }
+ const a=await prepare();
+ const invalid='0'.repeat(64);
+ assert.equal(q('provisioning_token_claim',id(a.req),lit(invalid)),null);
+ const password='Recipient-'+randomBytes(24).toString('hex');
+ const setup=await establishProvisionedPassword({requestId:a.req,token:a.material.token,password,claim:async r=>q('provisioning_token_claim',id(a.req),lit(r.digest)),updateUser:(u,attrs)=>admin.auth.admin.updateUserById(u,attrs),finish:async r=>q('provisioning_token_finish',id(a.req),id(r.correlationId),lit(r.state))});
+ equalStatus(setup,'password_established');
+ assert.equal(q('provisioning_token_claim',id(a.req),lit(a.material.digest)),null);
+ const client=newClient();
+ const login=checked(await client.auth.signInWithPassword({email:a.email,password}),'Recipient password login');
+ const f={client,user:login.user,token:login.session.access_token};
+ const c1=await claims(f.token);
+ assert.equal(q('provisioning_bind_recipient',c1,id(a.req)),false);
+ await gateway('/session',f.token,{},403);
+ await gateway('/donor',f.token,{action:'session',args:{}},403);
+ const t2=await verifyMfa(f),c2=await claims(t2);
+ await gateway('/session',t2,{},403);
+ await gateway('/donor',t2,{action:'register',args:{display_name:'Synthetic recipient',accepted:true}},403);
+ await call(at,'f013_propose',{target_user:a.created.id,operation:'onboard',role:'staff_cms_author',display_name:'Synthetic recipient',approval_ref:'BYPASS-LOCAL',verified:true},403);
+ assert.equal(q('provisioning_bind_recipient',rc,id(a.req)),false);
+ assert.equal(q('provisioning_bind_recipient',c2,id(a.req)),true);
+ assert.equal(q('provisioning_bind_recipient',c2,id(a.req)),false);
+ assert.throws(()=>q('provisioning_activate',ac,id(a.req)),/Local SQL assertion failed/);
+ assert.equal(q('provisioning_activate',rc,id(a.req)),true);
+ assert.equal(q('provisioning_activate',rc,id(a.req)),false);
+ await gateway('/session',t2,{},403);
+ const fresh=checked(await client.auth.signInWithPassword({email:a.email,password}),'Recipient fresh login');
+ assert.equal((await gateway('/session',fresh.session.access_token,{},200)).data.status,'mfa_required');
+ const active=await verifyMfa(f);
+ const session=(await gateway('/session',active,{},200)).data;
+ assert.equal(session.status,'ready');assert.deepEqual(session.permissions,[{code:'cms.edit',scope_id:null}]);
+ await gateway('/donor',active,{action:'session',args:{}},403);
+ // Bound token attempts persist on denial and lock the request even with the valid digest.
+ const b=await prepare();
+ for(let n=0;n<5;n++)assert.equal(q('provisioning_token_claim',id(b.req),lit(invalid)),null);
+ assert.equal(q('provisioning_token_claim',id(b.req),lit(b.material.digest)),null);
+ assert.equal(q('provisioning_revoke_token',rc,id(b.req)),true);
+ assert.equal(q('provisioning_revoke_token',rc,id(b.req)),false);
+ sql(`do $test$ begin
+ if (select failed_attempts from iam.staff_activation_tokens where request_id='${b.req}')<>5 then raise exception 'Attempt limit missing';end if;
+ if exists(select 1 from iam.profiles where id='${b.created.id}') then raise exception 'Cancelled identity activated';end if;
+ if (select count(*) from iam.user_roles where user_id='${a.created.id}' and revoked_at is null)<>1 then raise exception 'Unexpected role grant';end if;
+ if (select count(*) from audit.activity_logs where entity_schema='iam' and entity_table='staff_activation_intents' and entity_id='${a.req}')<>2 then raise exception 'Activation audit missing';end if;
+ if exists(select 1 from communications.message_jobs) or exists(select 1 from communications.delivery_events) or exists(select 1 from config.integration_settings) or exists(select 1 from config.feature_flags) or exists(select 1 from fundraising.payment_attempts) or exists(select 1 from fundraising.recurring_plans) then raise exception 'Restricted integration changed';end if;
+ end $test$;`);
+ for(const x of [requester,reviewer,f])checked(await x.client.auth.signOut({scope:'global'}),'Activation signout');
+ console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass audit=pass no_delivery=pass');
+}
