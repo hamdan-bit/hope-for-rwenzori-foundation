@@ -6,6 +6,7 @@ import {verifyOperations} from './local_operations_uat.mjs';
 import {verifyAnalytics} from './local_analytics_uat.mjs';
 import {verifyIdentity} from './local_identity_uat.mjs';
 import {verifySuperAdmin} from './local_super_admin_uat.mjs';
+import {verifyActivation} from './local_activation_uat.mjs';
 import {verifyProvisioning} from './local_provisioning_uat.mjs';
 import {verifyDonors} from './local_donor_uat.mjs';
 import {execFileSync} from 'node:child_process';
@@ -40,6 +41,12 @@ function sql(statement){
   const state=String(e.stderr??'').match(/ERROR:\s+([0-9A-Z]{5})(?:\s|$)/)?.[1]??'unknown';
   throw new Error('Local SQL assertion failed: SQLSTATE='+state+' status='+(Number.isInteger(e.status)?e.status:'unknown'));
  }
+}
+function readSql(statement){
+ const env={...process.env,PGHOST:'127.0.0.1',PGPORT:'54322',PGUSER:'postgres',PGDATABASE:'postgres',PGPASSWORD:'postgres'};
+ for(const k of ['PGURL','DATABASE_URL','PGSERVICE','PGSERVICEFILE','PGOPTIONS'])delete env[k];
+ try{const out=execFileSync('psql',['-X','-At','-v','ON_ERROR_STOP=1','-v','VERBOSITY=sqlstate','-q'],{input:statement,env,encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();return out===''?null:out==='t'?true:out==='f'?false:JSON.parse(out);}
+ catch(e){const state=String(e.stderr??'').match(/ERROR:\s+([0-9A-Z]{5})(?:\s|$)/)?.[1]??'unknown';throw new Error('Local SQL assertion failed: SQLSTATE='+state);}
 }
 function totp(secret){
  let bits=0,value=0,bytes=[];
@@ -276,4 +283,5 @@ await verifyDonors({fixture,verifyMfa,gateway,sql,checked,base});
 await verifyIdentity({fixture,verifyMfa,gateway,sql,checked,base,projects});
 await verifySuperAdmin({fixture,verifyMfa,gateway,sql,checked,base,projects,ordinaryTarget:staff.user.id});
 await verifyProvisioning({fixture,verifyMfa,gateway,sql,checked,base,projects});
+await verifyActivation({fixture,verifyMfa,gateway,sql,readSql,checked,base,admin,newClient:()=>createClient(base,local.ANON_KEY,options)});
 console.log('PASS signed-out session denial; local synthetic accounts discarded at stack cleanup');
