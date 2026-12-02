@@ -14,6 +14,9 @@ export async function verifyProvisioning({fixture,verifyMfa,gateway,sql,checked,
  await act(rt,'f0132_propose',req,403);
  await act(ot,'f0132_propose',req,403);
  await act(at,'f0132_propose',{...req,email:admin.user.email},409);
+ const donor=await fixture('donor');
+ await act(at,'f0132_propose',{...req,email:donor.user.email},409);
+ checked(await donor.client.auth.signOut({scope:'global'}),'Collision fixture signout');
  await act(at,'f0132_propose',{...req,role:'staff_super_admin',scope_id:null},403);
  await act(at,'f0132_propose',{...req,scope_id:null},409);
  await act(at,'f0132_propose',{...req,password:'not-accepted'},400);
@@ -27,6 +30,9 @@ export async function verifyProvisioning({fixture,verifyMfa,gateway,sql,checked,
  await act(at,'f0132_propose',req,409);
  const decision={id,fingerprint:row.fingerprint,verified:true,decision:'approved'};
  await act(at,'f0132_decide',decision,403);
+ sql("insert into iam.user_roles(user_id,role_id) select '"+admin.user.id+"',id from iam.roles where code='staff_platform_reviewer';");
+ await act(at,'f0132_decide',decision,403);
+ sql("update iam.user_roles set revoked_at=now() where user_id='"+admin.user.id+"' and role_id=(select id from iam.roles where code='staff_platform_reviewer');");
  await act(rt,'f0132_decide',{...decision,fingerprint:'0'.repeat(64)},409);
  await act(rt,'f0132_decide',decision);
  await act(rt,'f0132_decide',decision,409);
