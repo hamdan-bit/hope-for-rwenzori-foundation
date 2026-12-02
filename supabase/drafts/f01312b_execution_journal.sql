@@ -370,6 +370,7 @@ begin
  when 'donor' then
   if exists(select 1 from auth.users a where a.id::text=p_claims->>'sub' and a.raw_app_meta_data ? 'hfrf_provisioning_id') or exists(select 1 from iam.staff_provisioning_execution j where j.auth_user_id::text=p_claims->>'sub') then raise exception 'Access denied' using errcode='42501';end if;
   return api.donor_operation(p_claims,p_args->>'action',coalesce(p_args->'args','{}'::jsonb));
+ when 'provisioning_provider' then return api.provisioning_provider_dispatch(p_claims,p_args->>'action',p_args->'args');
  when 'provisioning_bind' then
   if (select count(*) from jsonb_object_keys(p_args))<>1 or not (p_args ? 'request_id') then raise exception 'Invalid request' using errcode='22023';end if;
   return jsonb_build_object('bound',api.provisioning_bind_recipient(p_claims,(p_args->>'request_id')::uuid));
@@ -621,4 +622,37 @@ create or replace function iam.staff_session_fenced(c jsonb) returns boolean lan
  or exists(select 1 from auth.sessions s join iam.staff_password_recovery_execution x on x.target_user=s.user_id
  where s.id::text=c->>'session_id' and s.user_id::text=c->>'sub' and x.state='password_reset' and s.created_at<=x.finished_at)
 $f$;
+
+-- Service-role-only internal transport. Edge gateway authenticates the
+-- administrator or trusted credential ingress before calling. Never expose
+-- claims, correlation IDs, tokens or digests through a browser RPC.
+create function api.provisioning_provider_dispatch(c jsonb,a text,b jsonb) returns jsonb language plpgsql set search_path='' as $f$
+begin
+ if jsonb_typeof(b) is distinct from 'object' then raise exception 'Invalid request' using errcode='22023';end if;
+ case a
+ when 'execute_claim' then
+  if not (b ?& array['request_id']) or (select count(*) from jsonb_object_keys(b))<>1 then raise exception 'Invalid request' using errcode='22023';end if;
+  return api.provisioning_execution_claim(c,(b->>'request_id')::uuid);
+ when 'execute_finish' then
+  if not (b ?& array['request_id','correlation_id','state','auth_user_id']) or (select count(*) from jsonb_object_keys(b))<>4 then raise exception 'Invalid request' using errcode='22023';end if;
+  return to_jsonb(api.provisioning_execution_finish(c,(b->>'request_id')::uuid,(b->>'correlation_id')::uuid,b->>'state',(b->>'auth_user_id')::uuid));
+ when 'activation_issue','recovery_issue' then
+  if not (b ?& array['request_id','digest','proof_ref']) or (select count(*) from jsonb_object_keys(b))<>3 then raise exception 'Invalid request' using errcode='22023';end if;
+  if a='activation_issue' then return to_jsonb(api.provisioning_token_issue(c,(b->>'request_id')::uuid,b->>'digest',b->>'proof_ref'));end if;
+  return to_jsonb(api.provisioning_recovery_issue(c,(b->>'request_id')::uuid,b->>'digest',b->>'proof_ref'));
+ when 'activation_claim','recovery_claim' then
+  if c is not null or not (b ?& array['request_id','digest']) or (select count(*) from jsonb_object_keys(b))<>2 then raise exception 'Invalid request' using errcode='22023';end if;
+  -- Conservative shared network bucket: no client-supplied IP or bucket.
+  -- 12/min total across this supervised deployment until trusted ingress
+  -- network identification is independently validated.
+  if a='activation_claim' then return api.provisioning_token_claim((b->>'request_id')::uuid,b->>'digest',1);end if;
+  return api.provisioning_recovery_claim((b->>'request_id')::uuid,b->>'digest',1);
+ when 'activation_finish','recovery_finish' then
+  if c is not null or not (b ?& array['request_id','correlation_id','state']) or (select count(*) from jsonb_object_keys(b))<>3 then raise exception 'Invalid request' using errcode='22023';end if;
+  if a='activation_finish' then return to_jsonb(api.provisioning_token_finish((b->>'request_id')::uuid,(b->>'correlation_id')::uuid,b->>'state'));end if;
+  return to_jsonb(api.provisioning_recovery_finish((b->>'request_id')::uuid,(b->>'correlation_id')::uuid,b->>'state'));
+ else raise exception 'Invalid request' using errcode='22023';
+ end case;
+end $f$;
+revoke all on function api.provisioning_provider_dispatch(jsonb,text,jsonb) from public,anon,authenticated,service_role;
 commit;
