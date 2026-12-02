@@ -83,6 +83,7 @@ begin
   insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_provisioning_proposed','iam','staff_provisioning_requests',out_id,gen_random_uuid(),jsonb_build_object('stage','request_only'));
  elsif a='f0132_decide' then
   if not can_review or b->>'verified' is distinct from 'true' then raise exception 'Independent review required' using errcode='42501';end if;
+  if exists(select 1 from jsonb_object_keys(b) as key(k) where k not in ('id','fingerprint','decision','verified')) then raise exception 'Invalid request' using errcode='22023';end if;
   select email into e from iam.staff_provisioning_requests where id=(b->>'id')::uuid;
   if e is null then raise exception 'Independent review required' using errcode='42501';end if;
   perform pg_advisory_xact_lock(hashtextextended(e,13012));
