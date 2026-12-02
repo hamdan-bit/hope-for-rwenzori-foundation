@@ -2,7 +2,7 @@
 // Only the disposable CI harness supplies claims from genuinely verified JWTs.
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
-import {executeProvisioning,activationMaterial,establishProvisionedPassword,resetProvisionedPassword} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
+import {activationMaterial} from '../../supabase/functions/hfrf-service/provisioning-core.mjs';
 export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,checked,base,admin,newClient}){
  assert.equal(process.env.CI,'true');assert.equal(base,'http://127.0.0.1:54321');
  // Compare full restricted-table snapshots, not an empty baseline: earlier
@@ -23,27 +23,40 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  const ac=await claims(at),rc=await claims(rt);
  const call=(token,action,args={},status=200)=>gateway('/admin',token,{action,args},status);
  const q=(fn,...args)=>readSql('select api.'+fn+'('+args.join(',')+');');
+ const proxySecret=process.env.HFRF_LOCAL_PROVISIONING_SECRET||"";
+ assert.ok(/^[a-f0-9]{64}$/.test(proxySecret),'Disposable ingress secret configured');
+ async function credential(body,expected=200,secret=proxySecret){
+  const res=await fetch(base+'/functions/v1/hfrf-service/provisioning/password',{method:'POST',headers:{'Content-Type':'application/json','X-HFRF-Provisioning-Secret':secret},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(25000)});
+  assert.equal(res.status,expected,'Credential endpoint status');
+  assert.ok(res.headers.get('cache-control')?.includes('no-store'),'Credential no-store');
+  return (await res.json()).data;
+ }
  const equalStatus=(r,s)=>assert.equal(r.status,s);
  async function prepare(){
   const email='activation-'+randomUUID()+'@example.invalid';
   const req=(await call(at,'f0132_propose',{email,display_name:'Synthetic activation recipient',role:'staff_cms_author',scope_id:null,approval_ref:'F01312B-LOCAL',verified:true})).data.id;
   const row=(await call(rt,'f0132_list')).data.find(x=>x.id===req);
   await call(rt,'f0132_decide',{id:req,fingerprint:row.fingerprint,decision:'approved',verified:true});
-  let created;
-  const result=await executeProvisioning({requestId:req,claim:async()=>q('provisioning_execution_claim',ac,id(req)),createUser:async attrs=>{const r=await admin.auth.admin.createUser(attrs);created=r.data?.user;return r;},finish:async r=>q('provisioning_execution_finish',ac,id(req),id(r.correlationId),lit(r.state),r.authUserId?id(r.authUserId):'null::uuid')});
-  equalStatus(result,'created');assert.ok(created?.id);assert.equal(created.email,email);assert.ok(!created.email_confirmed_at);
-  const replay=await executeProvisioning({requestId:req,claim:async()=>q('provisioning_execution_claim',ac,id(req)),createUser:async()=>{throw Error('Duplicate provider call');},finish:async()=>false});assert.notEqual(replay.status,'created');
+  await gateway('/provisioning/execute',null,{request_id:req},401);
+  await gateway('/provisioning/execute',at,{request_id:req,email:'untrusted@example.invalid'},400);
+  const result=(await gateway('/provisioning/execute',at,{request_id:req},200)).data;
+  equalStatus(result,'created');
+  const created=readSql("select jsonb_build_object('id',a.id,'email',a.email,'email_confirmed_at',a.email_confirmed_at) from auth.users a join iam.staff_provisioning_execution j on j.auth_user_id=a.id where j.request_id="+id(req));
+  assert.ok(created?.id);assert.equal(created.email,email);assert.ok(!created.email_confirmed_at);
+  assert.notEqual((await gateway('/provisioning/execute',at,{request_id:req},200)).data.status,'created');
   const material=await activationMaterial();
-  assert.equal(q('provisioning_token_issue',rc,id(req),lit(material.digest),lit('LOCAL-PERSON-MAILBOX-PROOF')),true);
+  await gateway('/provisioning/issue',at,{request_id:req,kind:'activation',digest:material.digest,proof_ref:'LOCAL-PERSON-MAILBOX-PROOF'},403);
+  assert.equal((await gateway('/provisioning/issue',rt,{request_id:req,kind:'activation',digest:material.digest,proof_ref:'LOCAL-PERSON-MAILBOX-PROOF'},200)).data.issued,true);
   return {req,email,created,material};
  }
  const a=await prepare();
  const invalid='0'.repeat(64);
  assert.equal(q('provisioning_token_claim',id(a.req),lit(invalid),'1'),null);
  const password='Recipient-'+randomBytes(24).toString('hex');
- const setup=await establishProvisionedPassword({requestId:a.req,token:a.material.token,password,claim:async r=>q('provisioning_token_claim',id(a.req),lit(r.digest),'1'),updateUser:(u,attrs)=>admin.auth.admin.updateUserById(u,attrs),finish:async r=>q('provisioning_token_finish',id(a.req),id(r.correlationId),lit(r.state))});
- equalStatus(setup,'password_established');
- assert.equal(q('provisioning_token_claim',id(a.req),lit(a.material.digest),'1'),null);
+ const credentialBody={request_id:a.req,kind:'activation',token:a.material.token,password};
+ await credential(credentialBody,403,'wrong');
+ assert.equal((await credential(credentialBody)).completed,true);
+ assert.equal((await credential(credentialBody)).completed,false);
  const client=newClient();
  const login=checked(await client.auth.signInWithPassword({email:a.email,password}),'Recipient password login');
  const f={client,user:login.user,token:login.session.access_token};
@@ -86,17 +99,14 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
  assert.equal((await gateway('/session',active,{},200)).data.status,'ready');
  // Recovery execution remains private. Test with the actual disposable provider.
  const recoveryMaterial=await activationMaterial();
- assert.equal(q('provisioning_recovery_issue',rc,id(recovery.id),lit(recoveryMaterial.digest),lit('LOCAL-RECOVERY-PROOF')),false);
- assert.equal(q('provisioning_recovery_issue',rc,id(recovery.id),lit(recoveryMaterial.digest),lit('LOCAL-FRESH-RECOVERY-PROOF')),true);
+ const issue={request_id:recovery.id,kind:'recovery',digest:recoveryMaterial.digest,proof_ref:'LOCAL-RECOVERY-PROOF'};
+ assert.equal((await gateway('/provisioning/issue',rt,issue,200)).data.issued,false);
+ assert.equal((await gateway('/provisioning/issue',rt,{...issue,proof_ref:'LOCAL-FRESH-RECOVERY-PROOF'},200)).data.issued,true);
  assert.equal(q('provisioning_recovery_claim',id(recovery.id),lit(invalid),'3'),null);
  const newPassword='Recovered-'+randomBytes(24).toString('hex');
- const recovered=await resetProvisionedPassword({requestId:recovery.id,token:recoveryMaterial.token,password:newPassword,claim:async r=>q('provisioning_recovery_claim',id(recovery.id),lit(r.digest),'3'),updateUser:async(u,attrs)=>{
-  assert.equal(u,a.created.id);assert.deepEqual(Object.keys(attrs),['password']);
-  await gateway('/session',active,{},403);
-  return admin.auth.admin.updateUserById(u,attrs);
- },finish:async r=>q('provisioning_recovery_finish',id(recovery.id),id(r.correlationId),lit(r.state))});
- equalStatus(recovered,'password_reset');
- assert.equal(q('provisioning_recovery_claim',id(recovery.id),lit(recoveryMaterial.digest),'3'),null);
+ const recoveryBody={request_id:recovery.id,kind:'recovery',token:recoveryMaterial.token,password:newPassword};
+ assert.equal((await credential(recoveryBody)).completed,true);
+ assert.equal((await credential(recoveryBody)).completed,false);
  const oldSession=await fetch(base+'/functions/v1/hfrf-service/session',{method:'POST',headers:{Authorization:'Bearer '+active,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(25000)});
  assert.ok([401,403].includes(oldSession.status),'Old application session denied');
  const oldLogin=await newClient().auth.signInWithPassword({email:a.email,password});
@@ -122,5 +132,5 @@ export async function verifyActivation({fixture,verifyMfa,gateway,sql,readSql,ch
   assert.ok(JSON.stringify(after[key])===JSON.stringify(baseline[key]),'Restricted snapshot changed: '+key);
  }
  for(const x of [requester,reviewer,f])checked(await x.client.auth.signOut({scope:'global'}),'Activation signout');
- console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass gateway_decisions=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass recovery_password=pass recovery_mfa_preserved=pass recovery_session_fence=pass audit=pass no_delivery=pass');
+ console.log('HFRF_F01312B_LOCAL real_auth=pass password=pass mfa=pass recipient_binding=pass gateway_decisions=pass provider_http=pass token_replay=pass attempt_limit=pass cancellation=pass onboarding_bypass=pass independent_activation=pass session_fence=pass recovery_governance=pass recovery_password=pass recovery_mfa_preserved=pass recovery_session_fence=pass audit=pass no_delivery=pass');
 }
