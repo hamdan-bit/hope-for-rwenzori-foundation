@@ -112,14 +112,7 @@ jobs:
         id: db_regression
         run: |
           supabase --version
-          # Candidate only: CLI creates the migration filename in this disposable checkout.
-          # Finalization must commit the generated migration and remove this temporary step.
-          test ! -e supabase/.temp/project-ref
-          supabase migration new f0131_platform_identity
-          candidate="$(find supabase/migrations -maxdepth 1 -name '*_f0131_platform_identity.sql' -type f)"
-          test -f "$candidate"
-          cp supabase/drafts/f0131_platform_identity.sql "$candidate"
-          echo "HFRF_F0131_CANDIDATE_MIGRATION $(basename "$candidate")"
+          test -f supabase/migrations/20261202091637_f0131_platform_identity.sql
           bash supabase/tests/run-local-acceptance.sh --reset-local
       - name: Verify overlapping finance and operations transactions
         run: python3 supabase/tests/local_concurrency.py
