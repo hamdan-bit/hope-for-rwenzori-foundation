@@ -1,0 +1,80 @@
+-- F013.1.2B candidate, NOT a deployed migration. No new gateway routes.
+-- Separate journal, no mutation of the approved request or direct Auth writes.
+begin;
+create table iam.staff_provisioning_execution (
+ request_id uuid primary key references iam.staff_provisioning_requests(id) on delete restrict,
+ correlation_id uuid not null unique default gen_random_uuid(),
+ claimed_by uuid not null references iam.profiles(id) on delete restrict,
+ claimed_at timestamptz not null default clock_timestamp(),
+ state text not null default 'claimed' check(state in ('claimed','created','uncertain')),
+ auth_user_id uuid unique,
+ recorded_at timestamptz,
+ check((state='claimed' and auth_user_id is null and recorded_at is null)
+ or (state='uncertain' and auth_user_id is null and recorded_at is not null)
+ or (state='created' and auth_user_id is not null and recorded_at is not null))
+);
+alter table iam.staff_provisioning_execution enable row level security;
+revoke all on iam.staff_provisioning_execution from public,anon,authenticated,service_role;
+create index provisioning_execution_claimant on iam.staff_provisioning_execution(claimed_by);
+create function iam.guard_provisioning_execution() returns trigger language plpgsql set search_path='' as $f$
+begin
+ if tg_op='DELETE' then raise exception 'Execution history retained' using errcode='55000';end if;
+ if tg_op='INSERT' then
+  if new.state<>'claimed' then raise exception 'Claim required' using errcode='23514';end if;
+ elsif old.state<>'claimed' or new.state not in ('created','uncertain')
+ or (to_jsonb(new)-array['state','auth_user_id','recorded_at']) is distinct from (to_jsonb(old)-array['state','auth_user_id','recorded_at']) then
+  raise exception 'Execution record immutable' using errcode='55000';
+ end if;
+ return new;
+end $f$;
+create trigger guard_provisioning_execution before insert or update or delete on iam.staff_provisioning_execution for each row execute function iam.guard_provisioning_execution();
+create trigger no_provisioning_execution_truncate before truncate on iam.staff_provisioning_execution for each statement execute function audit.reject_mutation();
+
+create function iam.provisioning_reviewer(u uuid) returns boolean language sql stable set search_path='' as $f$
+ select exists(select 1 from iam.profiles p join auth.users a on a.id=p.id where p.id=u and p.account_kind='staff' and p.status='active' and a.email_confirmed_at is not null and not a.is_anonymous and a.deleted_at is null and (a.banned_until is null or a.banned_until<=now()))
+ and exists(select 1 from iam.user_roles ur join iam.roles r on r.id=ur.role_id join iam.role_permissions rp on rp.role_id=r.id join iam.permissions pe on pe.id=rp.permission_id where ur.user_id=u and r.code='staff_platform_reviewer' and pe.code='iam.staff_review' and pe.requires_mfa and ur.scope_id is null and ur.revoked_at is null and (ur.valid_until is null or ur.valid_until>now()))
+ and not exists(select 1 from iam.user_roles ur join iam.roles r on r.id=ur.role_id where ur.user_id=u and r.code in ('staff_super_admin','staff_platform_admin') and ur.revoked_at is null and (ur.valid_until is null or ur.valid_until>now()))
+$f$;
+
+-- Private, invoker function: only an eventual trusted gateway may supply verified
+-- claims. No EXECUTE privilege for public API roles and no dispatcher yet.
+create function api.provisioning_execution_claim(c jsonb,req uuid) returns jsonb language plpgsql set search_path='' as $f$
+declare actor uuid; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype;
+begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or not iam.provisioning_requester(actor) or not iam.has_permission('iam.staff_request',null) then raise exception 'Access denied' using errcode='42501';end if;
+ select * into q from iam.staff_provisioning_requests where id=req for update;
+ if q.id is null or q.status<>'approved' or q.requested_by<>actor or q.reviewed_by=actor or not iam.provisioning_reviewer(q.reviewed_by) then raise exception 'Request unavailable' using errcode='42501';end if;
+ if exists(select 1 from iam.staff_provisioning_execution where request_id=req) then raise exception 'Already claimed' using errcode='23514';end if;
+ perform pg_advisory_xact_lock(hashtextextended(q.email,13012));
+ if iam.provisioning_material(q.email,q.role_id,q.scope_id) is distinct from q.state_hash or api.fingerprint(jsonb_build_array(q.email,q.display_name,q.role_id,q.scope_id,q.approval_ref,q.state_hash,q.requested_by)) is distinct from q.fingerprint then raise exception 'Request changed' using errcode='23514';end if;
+ insert into iam.staff_provisioning_execution(request_id,claimed_by) values(req,actor) returning * into j;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_provisioning_claimed','iam','staff_provisioning_execution',req,gen_random_uuid(),jsonb_build_object('state','claimed'));
+ return jsonb_build_object('requestId',req,'correlationId',j.correlation_id,'email',q.email);
+end $f$;
+
+-- Only the trusted server adapter may call this private compare-and-set after a
+-- provider response. Re-read Auth identity; never trust response metadata alone.
+-- A crash or loss of authorization leaves the existing claim fenced, not retryable.
+create function api.provisioning_execution_finish(c jsonb,req uuid,correlation uuid,outcome text,provider_user uuid) returns boolean language plpgsql set search_path='' as $f$
+declare actor uuid; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype; final_state text; matched uuid;
+begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or not iam.provisioning_requester(actor) or not iam.has_permission('iam.staff_request',null) then raise exception 'Access denied' using errcode='42501';end if;
+ select * into j from iam.staff_provisioning_execution where request_id=req for update;
+ if j.request_id is null or j.state<>'claimed' or j.claimed_by<>actor or correlation is distinct from j.correlation_id then return false;end if;
+ select * into strict q from iam.staff_provisioning_requests where id=req;
+ if outcome not in ('created','uncertain') or outcome is null then raise exception 'Invalid outcome' using errcode='22023';end if;
+ final_state:='uncertain';
+ if outcome='created' and iam.provisioning_reviewer(q.reviewed_by) then
+  select a.id into matched from auth.users a where a.id=provider_user and a.email=q.email and a.raw_app_meta_data->>'hfrf_provisioning_id'=j.correlation_id::text and a.email_confirmed_at is null and not a.is_anonymous and a.deleted_at is null and not exists(select 1 from iam.profiles p where p.id=a.id or lower(btrim(p.email))=q.email);
+  if matched is not null then final_state:='created';end if;
+ end if;
+ update iam.staff_provisioning_execution set state=final_state,auth_user_id=matched,recorded_at=clock_timestamp() where request_id=req;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_provisioning_recorded','iam','staff_provisioning_execution',req,gen_random_uuid(),jsonb_build_object('state',final_state));
+ return final_state=outcome;
+end $f$;
+revoke all on function iam.guard_provisioning_execution(),iam.provisioning_reviewer(uuid),api.provisioning_execution_claim(jsonb,uuid),api.provisioning_execution_finish(jsonb,uuid,uuid,text,uuid) from public,anon,authenticated,service_role;
+commit;
