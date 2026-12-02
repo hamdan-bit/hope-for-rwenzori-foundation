@@ -30,14 +30,14 @@ function Decide({row}:{row:ProvisioningRequest}){
  {s.error&&<p role="alert">{s.error}</p>}{s.message&&<p role="status">{s.message}</p>}
  <Button type="submit" disabled={pending}>Record independent decision</Button></form>;
 }
-export function ProvisioningWorkspace({data,rows,request,review}:{data:IdentityData;rows:ProvisioningRequest[]|null;request:boolean;review:boolean}){
+export function ProvisioningWorkspace({data,rows,request,review,credentialsEnabled=false}:{data:IdentityData;rows:ProvisioningRequest[]|null;request:boolean;review:boolean;credentialsEnabled?:boolean}){
  return <section className="space-y-4" aria-labelledby="provisioning-heading">
  <h2 id="provisioning-heading" className="text-2xl font-semibold">Staff account provisioning</h2>
- <p className="text-sm text-muted-foreground">Request and review only. Approval does not create a login, assign a role, send email or activate access. Credential setup and activation are not available in this stage.</p>
+ <p className="text-sm text-muted-foreground">Request and review only. Approval does not create a login, assign a role, send email or activate access. {credentialsEnabled?"Use the separate supervised execution controls for approved requests.":"Credential setup and activation are disabled."}</p>
  {rows===null?<p role="alert">Provisioning requests are unavailable. Existing staff management remains below.</p>:<>
  {request&&<Card><CardHeader><CardTitle>Create staff account request</CardTitle></CardHeader><CardContent><CreateRequest data={data}/></CardContent></Card>}
  <h3 className="text-lg font-semibold">Provisioning requests (latest 100)</h3>
- {rows.map(r=><Card key={r.id}><CardContent className="space-y-3 p-4"><p className="font-semibold break-words">{r.display_name} · {r.status==="approved"?"Approved request — activation unavailable":r.status}</p><p className="break-all text-sm">{r.email}</p><p className="break-all text-sm">Role: {r.role} · Scope: {r.scope_id||"Global"}</p><p className="break-all text-sm">Approval reference: {r.approval_ref}</p>{review&&!r.own&&r.status==="pending"&&<Decide row={r}/>}</CardContent></Card>)}
+ {rows.map(r=><Card key={r.id}><CardContent className="space-y-3 p-4"><p className="font-semibold break-words">{r.display_name} · {r.status==="approved"?credentialsEnabled?"Approved request — supervised execution required":"Approved request — activation unavailable":r.status}</p><p className="break-all text-sm">{r.email}</p>{credentialsEnabled&&<p className="break-all text-sm">Request reference: {r.id}</p>}<p className="break-all text-sm">Role: {r.role} · Scope: {r.scope_id||"Global"}</p><p className="break-all text-sm">Approval reference: {r.approval_ref}</p>{review&&!r.own&&r.status==="pending"&&<Decide row={r}/>}</CardContent></Card>)}
  {!rows.length&&<p>No account provisioning requests.</p>}</>}
  </section>;
 }
