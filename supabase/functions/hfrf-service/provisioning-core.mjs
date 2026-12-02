@@ -43,3 +43,24 @@ export async function activationDigest(token){
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
 }
+
+// Password establishment primitive; not wired to HTTP or a hosted provider.
+// claim must consume a valid, unexpired, single-use token transactionally,
+// validate independently verified identity and current authorization, and return
+// the exact journal-bound Auth identity. No raw token or password in journal.
+export async function establishProvisionedPassword({requestId,token,password,claim,updateUser,finish}){
+ if(!validId(requestId)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)||typeof password!=='string'||password.length<15||password.length>128||new TextEncoder().encode(password).length>72)return {status:'denied'};
+ let row;
+ try{row=await claim({requestId,digest:await activationDigest(token)});}catch{return {status:'unavailable'};}
+ if(!row)return {status:'denied'};
+ if(row.requestId!==requestId||!validId(row.authUserId)||!validId(row.correlationId)||!validEmail(row.email)||row.identityVerified!==true)return {status:'uncertain'};
+ let result;
+ try{result=await updateUser(row.authUserId,{password,email_confirm:true});}catch{result=null;}
+ const u=result?.data?.user;
+ const matched=!result?.error&&u?.id===row.authUserId&&u.email===row.email&&u.app_metadata?.hfrf_provisioning_id===row.correlationId&&typeof u.email_confirmed_at==='string'&&u.email_confirmed_at.length>0&&u.is_anonymous===false;
+ const state=matched?'password_established':'uncertain';
+ try{if(await finish({requestId,correlationId:row.correlationId,state})!==true)return {status:'uncertain'};}catch{return {status:'uncertain'};}
+ // No Auth token or role is returned. Real AAL2 enrollment and independent
+ // staff activation must follow; never present password setup as activation.
+ return {status:state};
+}
