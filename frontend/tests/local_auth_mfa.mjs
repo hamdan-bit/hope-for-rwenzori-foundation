@@ -66,7 +66,7 @@ async function fixture(kind,role='staff_cms_author',scope=null){
  if(kind==='staff')sql("select iam.onboard_staff('"+user.id+"','Synthetic UAT staff','"+role+"',"+(scope?"'"+scope+"'":"null")+");");
  const client=createClient(base,local.ANON_KEY,options);
  const data=checked(await client.auth.signInWithPassword({email,password}),kind+' password login');
- return {client,token:data.session.access_token,user};
+ return {client,token:data.session.access_token,user,async loginAgain(){return checked(await client.auth.signInWithPassword({email,password}),'Local reauthentication').session.access_token;}};
 }
 async function verifyMfa(f){
  const factor=checked(await f.client.auth.mfa.enroll({factorType:'totp',friendlyName:'Local synthetic'}),'TOTP enrollment');
