@@ -93,6 +93,7 @@ create table iam.staff_activation_tokens (
  state text not null default 'issued' check(state in ('issued','claimed','password_established','uncertain','revoked')),
  claimed_at timestamptz,
  finished_at timestamptz,
+ failed_attempts integer not null default 0 check(failed_attempts between 0 and 5),
  check(expires_at>issued_at and expires_at<=issued_at+interval '10 minutes'),
  check((state='issued' and claimed_at is null and finished_at is null)
  or (state='claimed' and claimed_at is not null and finished_at is null)
@@ -107,6 +108,8 @@ begin
  if tg_op='DELETE' then raise exception 'Activation history retained' using errcode='55000';end if;
  if tg_op='INSERT' then
   if new.state<>'issued' then raise exception 'Issue required' using errcode='23514';end if;
+ elsif old.state='issued' and new.state='issued' and new.failed_attempts=old.failed_attempts+1 and (to_jsonb(new)-'failed_attempts')= (to_jsonb(old)-'failed_attempts') then
+  return new;
  elsif not ((old.state='issued' and new.state in ('claimed','revoked')) or (old.state='claimed' and new.state in ('password_established','uncertain')))
  or (to_jsonb(new)-array['state','claimed_at','finished_at']) is distinct from (to_jsonb(old)-array['state','claimed_at','finished_at'])
  or (old.claimed_at is not null and new.claimed_at is distinct from old.claimed_at) then
@@ -146,7 +149,11 @@ begin
  select * into j from iam.staff_provisioning_execution where request_id=req for update;
  if j.request_id is null or j.state<>'created' then return null;end if;
  select * into t from iam.staff_activation_tokens where request_id=req for update;
- if t.request_id is null or t.state<>'issued' or t.expires_at<=clock_timestamp() or t.token_digest is distinct from digest then return null;end if;
+ if t.request_id is null or t.state<>'issued' or t.expires_at<=clock_timestamp() or t.failed_attempts>=5 then return null;end if;
+ if t.token_digest is distinct from digest then
+  update iam.staff_activation_tokens set failed_attempts=failed_attempts+1 where request_id=req;
+  return null;
+ end if;
  select * into strict q from iam.staff_provisioning_requests where id=req;
  if q.status<>'approved' or not iam.provisioning_reviewer(t.verified_by) or not iam.provisioning_reviewer(q.reviewed_by) or not iam.provisioning_requester(q.requested_by) then return null;end if;
  if not exists(select 1 from auth.users a where a.id=j.auth_user_id and a.email=q.email and a.email_confirmed_at is null and not a.is_anonymous and a.deleted_at is null and a.raw_app_meta_data->>'hfrf_provisioning_id'=j.correlation_id::text and not exists(select 1 from iam.profiles p where p.id=a.id or lower(btrim(p.email))=q.email)) then return null;end if;
@@ -196,4 +203,109 @@ begin
  and api.fingerprint(jsonb_build_array(q.email,q.display_name,q.role_id,q.scope_id,q.approval_ref,q.state_hash,q.requested_by))=q.fingerprint;
 end $f$;
 revoke all on function api.provisioning_activation_check(jsonb,uuid,uuid) from public,anon,authenticated,service_role;
+
+-- Recipient intent is immutable, bound to a live TOTP session after password
+-- establishment. Only a trusted gateway may pass verified JWT claims.
+create table iam.staff_activation_intents (
+ request_id uuid primary key references iam.staff_activation_tokens(request_id) on delete restrict,
+ recipient_id uuid not null unique,
+ session_id uuid not null,
+ bound_at timestamptz not null default clock_timestamp(),
+ reviewed_by uuid references iam.profiles(id) on delete restrict,
+ activated_at timestamptz,
+ check((reviewed_by is null)=(activated_at is null)),
+ check(reviewed_by is null or reviewed_by<>recipient_id)
+);
+alter table iam.staff_activation_intents enable row level security;
+revoke all on iam.staff_activation_intents from public,anon,authenticated,service_role;
+create index staff_activation_intents_reviewer on iam.staff_activation_intents(reviewed_by);
+create function iam.guard_activation_intent() returns trigger language plpgsql set search_path='' as $f$
+begin
+ if tg_op='DELETE' then raise exception 'Intent retained' using errcode='55000';end if;
+ if tg_op='INSERT' then
+  if new.activated_at is not null then raise exception 'Independent review required' using errcode='23514';end if;
+ elsif old.activated_at is not null or new.activated_at is null or (to_jsonb(new)-array['reviewed_by','activated_at']) is distinct from (to_jsonb(old)-array['reviewed_by','activated_at']) then
+  raise exception 'Intent immutable' using errcode='55000';
+ end if;
+ return new;
+end $f$;
+create trigger guard_activation_intent before insert or update or delete on iam.staff_activation_intents for each row execute function iam.guard_activation_intent();
+create trigger no_activation_intent_truncate before truncate on iam.staff_activation_intents for each statement execute function audit.reject_mutation();
+
+create function api.provisioning_bind_recipient(c jsonb,req uuid) returns boolean language plpgsql set search_path='' as $f$
+declare j iam.staff_provisioning_execution%rowtype; t iam.staff_activation_tokens%rowtype; q iam.staff_provisioning_requests%rowtype; actor uuid; sess uuid;
+begin
+ if jsonb_typeof(c) is distinct from 'object' or c->>'role' is distinct from 'authenticated' or c->>'aal' is distinct from 'aal2' or coalesce(c->>'is_anonymous','false')<>'false' or coalesce(c->>'sub','') !~ '^[0-9a-fA-F-]{36}$' or coalesce(c->>'session_id','') !~ '^[0-9a-fA-F-]{36}$' then return false;end if;
+ actor:=(c->>'sub')::uuid;sess:=(c->>'session_id')::uuid;
+ select * into j from iam.staff_provisioning_execution where request_id=req for update;
+ select * into t from iam.staff_activation_tokens where request_id=req for update;
+ select * into q from iam.staff_provisioning_requests where id=req;
+ if j.request_id is null or t.request_id is null or q.id is null or j.state<>'created' or t.state<>'password_established' or q.status<>'approved' or actor is distinct from j.auth_user_id or not iam.provisioning_requester(q.requested_by) or not iam.provisioning_reviewer(q.reviewed_by) or not iam.provisioning_reviewer(t.verified_by) then return false;end if;
+ if not exists(select 1 from auth.users a join auth.sessions s on s.user_id=a.id join auth.mfa_factors m on m.id=s.factor_id and m.user_id=a.id where a.id=actor and a.email=q.email and a.email_confirmed_at is not null and not a.is_anonymous and a.deleted_at is null and (a.banned_until is null or a.banned_until<=now()) and a.raw_app_meta_data->>'hfrf_provisioning_id'=j.correlation_id::text and s.id=sess and s.aal::text='aal2' and s.created_at>=t.finished_at and (s.not_after is null or s.not_after>now()) and m.factor_type='totp' and m.status='verified' and not exists(select 1 from iam.profiles p where p.id=a.id or lower(btrim(p.email))=q.email)) then return false;end if;
+ insert into iam.staff_activation_intents(request_id,recipient_id,session_id) values(req,actor,sess) on conflict(request_id) do nothing;
+ if not found then return false;end if;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(null,'iam.staff_activation_bound','iam','staff_activation_intents',req,gen_random_uuid(),jsonb_build_object('state','bound'));
+ return true;
+end $f$;
+
+-- Reject provisioned identities at every profile insertion path, including
+-- generic onboarding and donor registration. Only the atomic activation
+-- transaction below can first record the reviewed intent and insert staff.
+create function iam.guard_provisioned_profile() returns trigger language plpgsql set search_path='' as $f$
+begin
+ if exists(select 1 from auth.users a where a.id=new.id and a.raw_app_meta_data ? 'hfrf_provisioning_id')
+ or exists(select 1 from iam.staff_provisioning_execution j where j.auth_user_id=new.id) then
+  if new.account_kind<>'staff' or not exists(select 1 from iam.staff_activation_intents i where i.recipient_id=new.id and i.activated_at is not null) then raise exception 'Provisioning activation required' using errcode='42501';end if;
+ end if;
+ return new;
+end $f$;
+create trigger guard_provisioned_profile before insert on iam.profiles for each row execute function iam.guard_provisioned_profile();
+
+-- Reviewer supplies request ID only. Session comes from the recipient's
+-- immutable intent, not a caller-selected session. The role is from the
+-- approved request; checks and grant are a single transaction.
+create function api.provisioning_activate(c jsonb,req uuid) returns boolean language plpgsql set search_path='' as $f$
+declare i iam.staff_activation_intents%rowtype; q iam.staff_provisioning_requests%rowtype; j iam.staff_provisioning_execution%rowtype; actor uuid;
+begin
+ select * into j from iam.staff_provisioning_execution where request_id=req for update;
+ if j.request_id is null or j.auth_user_id is null then return false;end if;
+ perform pg_advisory_xact_lock(hashtextextended(j.auth_user_id::text,1301));
+ select * into i from iam.staff_activation_intents where request_id=req for update;
+ if i.request_id is null or i.activated_at is not null or i.recipient_id is distinct from j.auth_user_id or i.bound_at<clock_timestamp()-interval '10 minutes' then return false;end if;
+ perform 1 from auth.users where id=j.auth_user_id for update;
+ if not api.provisioning_activation_check(c,req,i.session_id) then return false;end if;
+ actor:=auth.uid();
+ select * into strict q from iam.staff_provisioning_requests where id=req;
+ update iam.staff_activation_intents set reviewed_by=actor,activated_at=clock_timestamp() where request_id=req;
+ insert into iam.profiles(id,display_name,email,account_kind,status) values(j.auth_user_id,q.display_name,q.email,'staff','active');
+ insert into iam.user_roles(user_id,role_id,scope_id,assigned_by) values(j.auth_user_id,q.role_id,q.scope_id,actor);
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_activation_approved','iam','staff_activation_intents',req,gen_random_uuid(),jsonb_build_object('state','activated'));
+ return true;
+end $f$;
+
+-- Fail closed on expired or compromised material; this is cancellation, not
+-- password reset. No automatic reissue or recovery credential is generated.
+create function api.provisioning_revoke_token(c jsonb,req uuid) returns boolean language plpgsql set search_path='' as $f$
+declare actor uuid;
+begin
+ if api.staff_session(c)->>'status' is distinct from 'ready' or iam.staff_session_fenced(c) then raise exception 'Access denied' using errcode='42501';end if;
+ actor:=auth.uid();
+ if actor is null or not iam.provisioning_reviewer(actor) or not iam.has_permission('iam.staff_review',null) then raise exception 'Access denied' using errcode='42501';end if;
+ update iam.staff_activation_tokens set state='revoked',finished_at=clock_timestamp() where request_id=req and state='issued';
+ if not found then return false;end if;
+ insert into audit.activity_logs(actor_id,action,entity_schema,entity_table,entity_id,request_id,changes) values(actor,'iam.staff_activation_revoked','iam','staff_activation_tokens',req,gen_random_uuid(),jsonb_build_object('state','revoked'));
+ return true;
+end $f$;
+
+-- New login required after independent activation, while preserving existing
+-- F013.1 lifecycle fences. No direct mutation of Auth sessions or refresh tokens.
+create or replace function iam.staff_session_fenced(c jsonb) returns boolean language sql stable set search_path='' as $f$
+ select exists(select 1 from auth.sessions s join iam.staff_change_requests q on q.target_user=s.user_id
+ where s.id::text=c->>'session_id' and s.user_id::text=c->>'sub' and q.status='approved'
+ and q.operation in ('onboard','grant','revoke','suspend','reactivate','revoke_sessions')
+ and coalesce(s.created_at,'-infinity'::timestamptz)<=q.reviewed_at)
+ or exists(select 1 from auth.sessions s join iam.staff_activation_intents i on i.recipient_id=s.user_id
+ where s.id::text=c->>'session_id' and s.user_id::text=c->>'sub' and i.activated_at is not null and coalesce(s.created_at,'-infinity'::timestamptz)<=i.activated_at)
+$f$;
+revoke all on function iam.guard_activation_intent(),iam.guard_provisioned_profile(),api.provisioning_bind_recipient(jsonb,uuid),api.provisioning_activate(jsonb,uuid),api.provisioning_revoke_token(jsonb,uuid) from public,anon,authenticated,service_role;
 commit;
