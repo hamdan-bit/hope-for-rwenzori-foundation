@@ -54,7 +54,9 @@ function totp(secret){
 }
 async function gateway(path,token,body,expected){
  const res=await fetch(base+'/functions/v1/hfrf-service'+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(25000)});
- assert.equal(res.status,expected,path+' HTTP status');
+ // Test diagnostics only: no payload, identifier, token, or response body logging.
+ const action=typeof body?.action==='string'?body.action:'read';
+ assert.equal(res.status,expected,path+' '+action+' HTTP status');
  assert.ok(res.headers.get('cache-control')?.includes('no-store'),path+' cache control');
  return await res.json();
 }

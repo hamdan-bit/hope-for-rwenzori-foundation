@@ -42,7 +42,8 @@ with sync_playwright() as p:
                         role.focus()
                         role.press("ArrowDown")
                         expect(role).to_have_value("staff_synthetic_02")
-                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                    dimensions=page.evaluate("""()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('main *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)}).slice(0,10).map(e=>({tag:e.tagName,className:typeof e.className==='string'?e.className:'',width:Math.round(e.getBoundingClientRect().width),right:Math.round(e.getBoundingClientRect().right)}))})""")
+                    assert dimensions["scrollWidth"]<=dimensions["width"]+1,(width,theme,empty,dimensions)
                     cases+=1
                 context.close()
     finally:
