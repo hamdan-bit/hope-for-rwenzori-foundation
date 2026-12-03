@@ -66,3 +66,15 @@ select.hfrf-select:focus-visible{border-color:var(--selection-focus);outline-col
 .hfrf-reference-control[data-searchable=true] .hfrf-reference-search:focus-within{position:relative;z-index:1}
 .hfrf-reference-control .hfrf-reference-search>input:focus-visible{outline-color:var(--selection-focus)}
 .hfrf-reference-control>select:focus-visible{position:relative;z-index:1}
+
+/* Identity governance: stable platform popup, without experimental base-select or picker animation. */
+select.hfrf-native-select{appearance:auto;cursor:pointer;background-color:var(--card);border-radius:.4rem;color:var(--foreground);color-scheme:light}
+.dark select.hfrf-native-select{color-scheme:dark}
+select.hfrf-native-select:focus-visible{border-color:var(--selection-focus);outline-color:var(--selection-focus)}
+select.hfrf-native-select:disabled{cursor:not-allowed}
+
+/* Long identity labels and actions must fit narrow cards without clipping. */
+.hfrf-identity-form{max-width:100%;overflow-wrap:anywhere}
+.hfrf-identity-form select,.hfrf-identity-form input:not([type=checkbox]){display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.hfrf-identity-form input[type=checkbox]{flex-shrink:0}
+.hfrf-identity-form button[type=submit]{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
