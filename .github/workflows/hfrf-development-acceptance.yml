@@ -82,6 +82,7 @@ jobs:
           HFRF_AXE_JS="$RUNNER_TEMP/hfrf-a11y/node_modules/axe-core/axe.min.js" python3 tests/local_uat08_browser.py fixtures
           python3 tests/local_ui_motion.py fixtures
           python3 tests/local_ui_workspace.py
+          python3 tests/local_ui_form_references.py
           python3 tests/local_ui_public.py fixtures
           test ! -e app/ui-motion-fixture
           test ! -e app/uat08-fixtures
