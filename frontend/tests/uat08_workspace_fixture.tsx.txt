@@ -15,6 +15,9 @@ import {IntakeForm} from "@/components/public-intake";
 import {PublicCarousel} from "@/components/public-carousel";
 import {ThemeToggle} from "@/components/theme";
 import {Select} from "@/components/ui/form-fields";
+import {IdentityWorkspace} from "@/components/admin/identity-workspace";
+import {ProvisioningWorkspace} from "@/components/admin/provisioning-workspace";
+import type {IdentityData} from "@/lib/identity-model";
 import {SearchableReferenceSelect} from "@/components/ui/searchable-reference-select";
 import {minorLabel} from "@/lib/public-model";
 import type {Staff} from "@/lib/access";
@@ -26,6 +29,8 @@ const staff:Staff={status:"ready",display_name:"Synthetic presentation fixture",
 const rows:ContentRow[]=Array.from({length:12},(_,i)=>({id:"fixture-"+i,title:"Synthetic revision "+String(i+1).padStart(2,"0"),kind:"page",status:i%2===0?"draft":"in_review",version_no:1,updated_at:"2026-11-28T00:00:00Z",relationship:"own"}));
 export default async function Page({params}:{params:Promise<{kind:string}>}){
  const {kind}=await params;
+ if(kind==="role-catalog"||kind==="role-catalog-empty"){const roles=kind==="role-catalog-empty"?[]:Array.from({length:47},(_,i)=>({code:"staff_synthetic_"+String(i+1).padStart(2,"0"),name:"Synthetic role "+String(i+1).padStart(2,"0"),scoped:i===46}));const data:IdentityData={users:[],roles,scopes:[{id:"synthetic-scope",project_id:"synthetic-project"}],requests:[]};return <AdminShell staff={staff}><h1>Synthetic identity controls</h1><ProvisioningWorkspace data={data} rows={[]} request={true} review={false}/><IdentityWorkspace data={data} request={true} review={false} showHeader={false}/></AdminShell>;}
+
  if(kind==="form-references"){const options=Array.from({length:12},(_,i)=>({value:"synthetic-"+String(i+1),label:"Synthetic choice "+String(i+1).padStart(2,"0")}));return <main className="container-shell space-y-4 py-8"><h1>Synthetic form reference controls</h1><form aria-label="Synthetic reference form" className="space-y-4 max-w-md"><SearchableReferenceSelect name="reference" label="Reference" options={options}/><SearchableReferenceSelect name="optional_reference" label="Optional reference" options={options} required={false}/><fieldset disabled><SearchableReferenceSelect name="disabled_reference" label="Disabled reference" options={options}/></fieldset><SearchableReferenceSelect name="short_reference" label="Short reference" options={options.slice(0,2)} required={false}/><button type="reset">Reset sample</button></form></main>;}
 
  if(kind==="public-content"){

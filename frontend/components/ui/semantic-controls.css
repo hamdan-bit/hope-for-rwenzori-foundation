@@ -66,3 +66,9 @@ select.hfrf-select:focus-visible{border-color:var(--selection-focus);outline-col
 .hfrf-reference-control[data-searchable=true] .hfrf-reference-search:focus-within{position:relative;z-index:1}
 .hfrf-reference-control .hfrf-reference-search>input:focus-visible{outline-color:var(--selection-focus)}
 .hfrf-reference-control>select:focus-visible{position:relative;z-index:1}
+
+/* Identity governance: stable platform popup, without experimental base-select or picker animation. */
+select.hfrf-native-select{appearance:auto;cursor:pointer;background-color:var(--card);border-radius:.4rem;color:var(--foreground);color-scheme:light}
+.dark select.hfrf-native-select{color-scheme:dark}
+select.hfrf-native-select:focus-visible{border-color:var(--selection-focus);outline-color:var(--selection-focus)}
+select.hfrf-native-select:disabled{cursor:not-allowed}

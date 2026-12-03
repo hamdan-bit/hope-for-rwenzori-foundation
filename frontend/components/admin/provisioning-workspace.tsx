@@ -13,8 +13,9 @@ function CreateRequest({data}:{data:IdentityData}){
  <input type="hidden" name="action" value="f0132_propose"/>
  <label className="block text-sm">Staff display name<Input name="display_name" required maxLength={120} autoComplete="off"/></label>
  <label className="block text-sm">Staff email address<Input name="email" type="email" required maxLength={254} autoComplete="off"/></label>
- <label className="block text-sm">Initial approved role<Select name="role" required value={role} onChange={e=>setRole(e.target.value)}><option value="">Choose role</option>{data.roles.map(r=><option key={r.code} value={r.code}>{r.name}</option>)}</Select></label>
- {scoped&&<label className="block text-sm">Exact project scope<Select name="scope_id" required defaultValue=""><option value="">Choose scope</option>{data.scopes.map(x=><option key={x.id} value={x.id}>{x.project_id}</option>)}</Select></label>}
+ <label className="block text-sm">Initial approved role<Select nativePopup name="role" required value={role} onChange={e=>setRole(e.target.value)}><option value="">Choose role</option>{data.roles.map(r=><option key={r.code} value={r.code}>{r.name}</option>)}</Select></label>
+ <p className="text-xs text-muted-foreground" role="status">{data.roles.length?data.roles.length+" approved roles available.":"No assignable roles returned. Contact the platform owner; access rules remain unchanged."}</p>
+ {scoped&&<label className="block text-sm">Exact project scope<Select nativePopup name="scope_id" required defaultValue=""><option value="">Choose scope</option>{data.scopes.map(x=><option key={x.id} value={x.id}>{x.project_id}</option>)}</Select></label>}
  <label className="block text-sm">Private approval reference (no personal information)<Input name="approval_ref" required maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,79}"/></label>
  <label className="flex items-start gap-2 text-sm"><input name="verified" value="yes" type="checkbox" required/>I checked the proposed staff identity, role and project scope against the private approval register.</label>
  {s.error&&<p role="alert">{s.error}</p>}{s.message&&<p role="status">{s.message}</p>}
