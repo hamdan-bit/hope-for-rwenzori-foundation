@@ -1,6 +1,6 @@
 "use client";
 import {WorkspaceHeader} from "@/components/admin/workspace-header";
-import {useActionState,useState} from "react";
+import {useActionState,useId,useState} from "react";
 import {identityAction} from "@/app/admin/identity-actions";
 import {Button} from "@/components/ui/button";
 import {Input,Select} from "@/components/ui/form-fields";
@@ -8,15 +8,16 @@ import {Card,CardContent,CardHeader,CardTitle} from "@/components/ui/card";
 import type {IdentityData,StaffChange} from "@/lib/identity-model";
 function Proposal({data}:{data:IdentityData}){
  const [s,act,pending]=useActionState(identityAction,{}),[op,setOp]=useState("onboard"),[role,setRole]=useState("");
+ const fieldId=useId();
  const needsRole=["onboard","grant","revoke"].includes(op),scoped=data.roles.find(r=>r.code===role)?.scoped;
  return <form action={act} className="space-y-4">
  <input type="hidden" name="action" value="f013_propose"/>
  <label className="block text-sm">Operation<Select name="operation" value={op} onChange={e=>{setOp(e.target.value);setRole("");}}><option value="onboard">Onboard confirmed Auth identity</option><option value="grant">Assign role</option><option value="revoke">Revoke role</option><option value="suspend">Suspend staff</option><option value="reactivate">Reactivate staff</option><option value="revoke_sessions">Revoke application sessions</option></Select></label>
  <label className="block text-sm">Target Auth user UUID<Input name="target_user" required maxLength={36}/></label>
  {op==="onboard"&&<label className="block text-sm">Approved display name<Input name="display_name" required maxLength={120}/></label>}
- {needsRole&&<label className="block text-sm">Approved role<Select nativePopup name="role" required value={role} onChange={e=>setRole(e.target.value)}><option value="">Choose role</option>{data.roles.map(r=><option key={r.code} value={r.code}>{r.name} ({r.code})</option>)}</Select></label>}
+ {needsRole&&<div className="space-y-1.5"><label htmlFor={fieldId+"-role"} className="block text-sm">Approved role</label><Select id={fieldId+"-role"} nativePopup name="role" required value={role} onChange={e=>setRole(e.target.value)}><option value="">Choose role</option>{data.roles.map(r=><option key={r.code} value={r.code}>{r.name} ({r.code})</option>)}</Select></div>}
  {needsRole&&<p className="text-xs text-muted-foreground" role="status">{data.roles.length?data.roles.length+" approved roles available.":"No assignable roles returned. Contact the platform owner; access rules remain unchanged."}</p>}
- {needsRole&&scoped&&<label className="block text-sm">Exact project scope<Select nativePopup name="scope_id" required defaultValue=""><option value="">Choose scope</option>{data.scopes.map(x=><option key={x.id} value={x.id}>{x.project_id} · {x.id}</option>)}</Select></label>}
+ {needsRole&&scoped&&<div className="space-y-1.5"><label htmlFor={fieldId+"-scope"} className="block text-sm">Exact project scope</label><Select id={fieldId+"-scope"} nativePopup name="scope_id" required defaultValue=""><option value="">Choose scope</option>{data.scopes.map(x=><option key={x.id} value={x.id}>{x.project_id} · {x.id}</option>)}</Select></div>}
  <label className="block text-sm">Private approval record reference (no personal information)<Input name="approval_ref" required maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,79}"/></label>
  <label className="flex items-start gap-2 text-sm"><input name="verified" value="yes" type="checkbox" required/>I verified identity and owner approval through the private access register; no self-assignment.</label>
  {s.error&&<p role="alert">{s.error}</p>}{s.message&&<p role="status">{s.message}</p>}

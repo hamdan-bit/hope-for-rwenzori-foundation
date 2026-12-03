@@ -16,8 +16,9 @@ with sync_playwright() as p:
                 page=context.new_page()
                 for empty in (False,True):
                     page.goto("http://127.0.0.1:3001/uat08-fixtures/role-catalog"+("-empty" if empty else ""),wait_until="networkidle")
+                    expect(page.get_by_role("heading",name="Synthetic identity controls")).to_be_visible()
                     for name in ("Initial approved role","Approved role"):
-                        role=page.get_by_label(name,exact=True)
+                        role=page.get_by_role("combobox",name=name,exact=True)
                         expect(role).to_be_visible()
                         assert role.evaluate("(e)=>getComputedStyle(e).appearance")=="auto"
                         assert role.evaluate("(e)=>e.tagName==='SELECT'&&e.required&&!e.checkValidity()&&e.name==='role'")
@@ -30,7 +31,7 @@ with sync_playwright() as p:
                         expect(form.get_by_role("status").filter(has_text="47 approved roles available.")).to_be_visible()
                         role.select_option("staff_synthetic_47")
                         expect(role).to_have_value("staff_synthetic_47")
-                        scope=form.get_by_label("Exact project scope",exact=True)
+                        scope=form.get_by_role("combobox",name="Exact project scope",exact=True)
                         expect(scope).to_be_visible()
                         assert scope.evaluate("(e)=>getComputedStyle(e).appearance==='auto'&&e.required&&!e.checkValidity()")
                         scope.select_option("synthetic-scope")
