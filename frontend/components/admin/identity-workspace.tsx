@@ -26,7 +26,11 @@ function Proposal({data}:{data:IdentityData}){
 function Review({row}:{row:StaffChange}){
  const [s,act,pending]=useActionState(identityAction,{});
  return <form action={act} className="hfrf-identity-form min-w-0 space-y-3"><input type="hidden" name="action" value="f013_decide"/><input type="hidden" name="id" value={row.id}/><input type="hidden" name="fingerprint" value={row.fingerprint}/>
- <label className="block text-sm">Decision<Select name="decision"><option value="rejected">Reject</option><option value="approved">Approve and apply</option></Select></label>
+ <fieldset className="min-w-0 space-y-2">
+  <legend className="text-sm font-semibold">Decision</legend>
+  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm"><input type="radio" name="decision" value="approved" required/>Approve and apply</label>
+  <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm"><input type="radio" name="decision" value="rejected" required/>Reject</label>
+ </fieldset>
  <label className="flex items-start gap-2 text-sm"><input name="verified" value="yes" type="checkbox" required/>I independently verified identity, owner approval, role and scope. I am not the requester or target.</label>
  {s.error&&<p role="alert">{s.error}</p>}{s.message&&<p role="status">{s.message}</p>}<Button type="submit" className="h-auto min-h-11 max-w-full whitespace-normal break-words py-2 text-center" disabled={pending}>Record decision</Button></form>;
 }
