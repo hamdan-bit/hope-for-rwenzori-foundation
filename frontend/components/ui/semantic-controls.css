@@ -75,6 +75,6 @@ select.hfrf-native-select:disabled{cursor:not-allowed}
 
 /* Long identity labels and actions must fit narrow cards without clipping. */
 .hfrf-identity-form{max-width:100%;overflow-wrap:anywhere}
-.hfrf-identity-form select,.hfrf-identity-form input:not([type=checkbox]){display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
-.hfrf-identity-form input[type=checkbox]{flex-shrink:0}
+.hfrf-identity-form select,.hfrf-identity-form input:not([type=checkbox]):not([type=radio]){display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.hfrf-identity-form input[type=checkbox],.hfrf-identity-form input[type=radio]{flex-shrink:0}
 .hfrf-identity-form button[type=submit]{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
